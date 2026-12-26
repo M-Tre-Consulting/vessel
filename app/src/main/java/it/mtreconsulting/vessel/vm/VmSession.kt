@@ -135,7 +135,7 @@ class VmSession(private val context: Context, private val store: MachineStore, p
             override fun onPayloadReady(vm: VirtualMachine) = Unit
             override fun onPayloadFinished(vm: VirtualMachine, exitCode: Int) = Unit
             override fun onError(vm: VirtualMachine, errorCode: Int, message: String) { error = message; log.add("error $errorCode: $message") }
-            override fun onStopped(vm: VirtualMachine, reason: Int) { Log.i(TAG, "stopped, reason $reason"); log.add("stopped, reason $reason"); stopped.countDown() }
+            override fun onStopped(vm: VirtualMachine, reason: Int) { Log.i(TAG, "stopped, reason $reason"); log.add("stopped, reason $reason"); if (reason == VirtualMachineCallback.STOP_REASON_REBOOT && !stopRequested) restart = true; stopped.countDown() }
         })
         vm = current; val began = System.nanoTime()
         val tail = StringBuilder()
@@ -168,7 +168,7 @@ class VmSession(private val context: Context, private val store: MachineStore, p
         error?.let { if (!stopRequested) throw IllegalStateException(it) }
         // Shutting down from inside is fine. Stopping before the system was up is not.
         val early = if (machine.source == Source.ALPINE) phaseState.value is Phase.Booting else System.nanoTime() - began < 5_000_000_000
-        if (!stopRequested && early) throw IllegalStateException(context.getString(R.string.error_stopped) + (reason?.let { "\n$it" } ?: ""))
+        if (!stopRequested && !restart && early) throw IllegalStateException(context.getString(R.string.error_stopped) + (reason?.let { "\n$it" } ?: ""))
         return tail.toString()
     }
 
