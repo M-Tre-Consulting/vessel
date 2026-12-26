@@ -63,7 +63,7 @@ class Alpine(private val context: Context, private val dir: File) {
         val tar = TarGz()
             .file("etc/apk/world", "alpine-base\ne2fsprogs\n")
             .file("etc/hostname", "installer\n")
-            .file("vessel/ssh", SSH, 0b111_101_101).file("vessel/desktop", DESKTOP, 0b111_101_101).file("vessel/desktop.init", DESKTOP_SERVICE, 0b111_101_101)
+            .file("vessel/ssh", SSH, 0b111_101_101).file("vessel/desktop", DESKTOP, 0b111_101_101).file("vessel/session", SESSION, 0b111_101_101).file("vessel/desktop.init", DESKTOP_SERVICE, 0b111_101_101)
             .file("etc/local.d/vessel.start", INSTALL, 0b111_101_101)
         mapOf("sysinit" to listOf("devfs", "dmesg", "mdev", "hwdrivers", "modloop"), "boot" to listOf("bootmisc", "hostname"), "default" to listOf("local"))
             .forEach { (level, services) -> services.forEach { tar.link("etc/runlevels/$level/$it", "/etc/init.d/$it") } }
@@ -72,7 +72,7 @@ class Alpine(private val context: Context, private val dir: File) {
 
     companion object {
         const val VERSION = "3.25.1"
-        private const val OVERLAY = 4
+        private const val OVERLAY = 5
         private const val BASE = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64"
         private const val SHA256 = "cf1d3e11b10a910f56c09f5c72209f895ad568cc1bf05518958c3d1675bd4ebd"
         const val INSTALLED = "@@VESSEL-INSTALLED@@"
@@ -107,15 +107,28 @@ class Alpine(private val context: Context, private val dir: File) {
             echo "The desktop is ready. Open the Screen tab."
         """.trimIndent() + "\n"
 
+        /** XFCE quits if it starts before the display is ready, so wait for it. After a log out, start again. */
+        private val SESSION = """
+            #!/bin/sh
+            export DISPLAY=:1 HOME=/home/user USER=user XDG_RUNTIME_DIR=/run/vessel
+            cd
+            while :; do
+                until [ -S /tmp/.X11-unix/X1 ] && [ -S /run/vessel/vnc ]; do sleep 0.2; done
+                dbus-run-session -- startxfce4 > .vessel-session.log 2>&1
+                sleep 1
+            done
+        """.trimIndent() + "\n"
+
         private val DESKTOP_SERVICE = """
             #!/sbin/openrc-run
             description="XFCE desktop for Vessel"
+            depend() { need localmount; after bootmisc modules; }
             start() {
                 ebegin "Starting desktop"
-                modprobe -q vmw_vsock_virtio_transport; mkdir -p /run/vessel /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; chown user /run/vessel; chmod 700 /run/vessel
+                modprobe -q vmw_vsock_virtio_transport; rm -f /tmp/.X11-unix/X1; mkdir -p /run/vessel /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; chown user /run/vessel; chmod 700 /run/vessel
                 start-stop-daemon -S -b -m -p /run/vessel-x.pid -u user -x /usr/bin/Xvnc -- :1 -rfbunixpath /run/vessel/vnc -rfbport -1 -SecurityTypes None -geometry 800x1200 -AcceptSetDesktopSize
                 start-stop-daemon -S -b -m -p /run/vessel-v.pid -x /usr/bin/socat -- VSOCK-LISTEN:5900,fork,reuseaddr UNIX-CONNECT:/run/vessel/vnc
-                start-stop-daemon -S -b -m -p /run/vessel-s.pid -u user -d /home/user -e DISPLAY=:1 -e HOME=/home/user -e USER=user -x /usr/bin/dbus-launch -- --exit-with-session startxfce4
+                start-stop-daemon -S -b -m -p /run/vessel-s.pid -u user -x /usr/bin/vessel-session
                 eend 0
             }
             stop() { for p in s v x; do start-stop-daemon -K -q -p /run/vessel-${'$'}p.pid; done; return 0; }
@@ -140,7 +153,7 @@ class Alpine(private val context: Context, private val dir: File) {
             https://dl-cdn.alpinelinux.org/alpine/v3.25/main
             https://dl-cdn.alpinelinux.org/alpine/v3.25/community
             X
-            cp /vessel/ssh /mnt/usr/bin/vessel-ssh; cp /vessel/desktop /mnt/usr/bin/vessel-desktop; cp /vessel/desktop.init /mnt/etc/init.d/vessel-desktop
+            cp /vessel/ssh /mnt/usr/bin/vessel-ssh; cp /vessel/desktop /mnt/usr/bin/vessel-desktop; cp /vessel/session /mnt/usr/bin/vessel-session; cp /vessel/desktop.init /mnt/etc/init.d/vessel-desktop
             echo "/dev/vda / ext4 rw,relatime 0 1" > /mnt/etc/fstab
             printf 'auto lo\niface lo inet loopback\nauto eth0\niface eth0 inet dhcp\n' > /mnt/etc/network/interfaces
             echo vessel > /mnt/etc/hostname
