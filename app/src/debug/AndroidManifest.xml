@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Test hook. Only the ADB shell holds DUMP, so other apps cannot use it. Not part of release builds. -->
+        <receiver android:name=".DebugReceiver" android:exported="true" android:permission="android.permission.DUMP" />
+    </application>
+</manifest>
