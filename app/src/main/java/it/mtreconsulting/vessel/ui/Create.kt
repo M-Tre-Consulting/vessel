@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import it.mtreconsulting.vessel.R
@@ -36,7 +37,7 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
 }
 
 @Composable fun CreateScreen(onClose: () -> Unit, onCreated: (String) -> Unit) {
-    val context = LocalContext.current; val scope = rememberCoroutineScope()
+    val context = LocalContext.current; val res = LocalResources.current; val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var source by remember { mutableStateOf(Source.ALPINE) }
     var palette by remember { mutableStateOf(Palette.entries[Machines.store.machines.value.size % Palette.entries.size]) }
@@ -65,23 +66,23 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
                 val copies = imports.map { it.first to it.second } + (if (source == Source.KERNEL) listOfNotNull(kernel?.let { it to "kernel" }, initrd?.let { it to "initrd" }) else emptyList())
                 withContext(Dispatchers.IO) {
                     val total = copies.sumOf { it.first.size }.coerceAtLeast(1); var done = 0L
-                    if (total > context.filesDir.usableSpace) throw IOException(context.getString(R.string.error_space))
+                    if (total > context.filesDir.usableSpace) throw IOException(res.getString(R.string.error_space))
                     Machines.store.dir(id).mkdirs()
                     copies.forEach { (pick, file) ->
-                        val input = context.contentResolver.openInputStream(pick.uri) ?: throw IOException(context.getString(R.string.error_open, pick.name))
+                        val input = context.contentResolver.openInputStream(pick.uri) ?: throw IOException(res.getString(R.string.error_open, pick.name))
                         input.use { from -> Machines.store.file(id, file).outputStream().use { to ->
                             val buffer = ByteArray(1 shl 18)
                             while (true) { ensureActive(); val n = from.read(buffer); if (n < 0) break; to.write(buffer, 0, n); done += n; copying = (done.toFloat() / total).coerceAtMost(1f) }
                         } }
                     }
-                    val drives = imports.map { (p, file, iso) -> Drive(file, p.name, readOnly = iso) } + if (disk > 0) listOf(Drive("disk.img", context.getString(R.string.system), sizeGib = disk)) else emptyList()
+                    val drives = imports.map { (p, file, iso) -> Drive(file, p.name, readOnly = iso) } + if (disk > 0) listOf(Drive("disk.img", res.getString(R.string.system), sizeGib = disk)) else emptyList()
                     Machines.store.save(Machine(id, name.trim().ifEmpty { defaultName }, source, memory, allCores, drives, network, palette.name, kernelParams = params.trim(), forwards = forwards, lan = lan))
                 }
                 onCreated(id)
             } catch (e: Exception) {
                 withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { Machines.store.delete(id) }
                 if (e is CancellationException) throw e
-                error = e.message ?: context.getString(R.string.error_create)
+                error = e.message ?: res.getString(R.string.error_create)
             } finally { copying = null }
         }
     }
