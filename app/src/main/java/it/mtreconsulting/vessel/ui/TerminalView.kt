@@ -70,7 +70,8 @@ class TerminalView(context: Context, private val host: TerminalHost) : View(cont
     override fun onTouchEvent(event: MotionEvent) = gestures.onTouchEvent(event)
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(background)
+        // Compose does not clip views, so an unbounded fill would cover the bars around this one.
+        canvas.clipRect(0, 0, width, height); canvas.drawColor(background)
         val screen = emulator.screen; val columns = emulator.mColumns; val palette = emulator.mColors.mCurrentColors
         val visible = (height / cellH).toInt()
         val pan = if (topRow == 0) max(0, emulator.cursorRow - visible + 1) else 0
