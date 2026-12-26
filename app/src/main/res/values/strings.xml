@@ -31,6 +31,7 @@
     <string name="copyright_year" translatable="false">© %1$s</string>
     <string name="port_pair" translatable="false">%1$d → %2$d</string>
     <string name="controller_text" translatable="false">M-Tre Consulting, Italia\nSimone Rolando – P.IVA 01866720095\nNicolò Perri – P.IVA 01949510091\nEmad Alaa Soliman Mohamed Soliman – P.IVA 01949520090</string>
+    <string name="eject_text">Remove an ISO once its system is installed to free its space.</string>
     <string name="starting_desktop">Starting the desktop</string>
     <string name="internet">Internet access</string>
     <string name="log">Log</string>

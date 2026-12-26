@@ -1,4 +1,5 @@
 <resources>
+    <string name="eject_text">Rimuovi una ISO dopo aver installato il sistema per liberare spazio.</string>
     <string name="starting_desktop">Avvio del desktop</string>
     <string name="internet">Accesso a Internet</string>
     <string name="log">Registro</string>

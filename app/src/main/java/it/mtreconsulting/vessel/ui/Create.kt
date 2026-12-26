@@ -75,7 +75,8 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
                             while (true) { ensureActive(); val n = from.read(buffer); if (n < 0) break; to.write(buffer, 0, n); done += n; copying = (done.toFloat() / total).coerceAtMost(1f) }
                         } }
                     }
-                    val drives = imports.map { (p, file, iso) -> Drive(file, p.name, readOnly = iso) } + if (disk > 0) listOf(Drive("disk.img", res.getString(R.string.system), sizeGib = disk)) else emptyList()
+                    // The firmware tries drives in order. The new disk goes first, so once a system is installed it wins over the ISO.
+                    val drives = (if (disk > 0) listOf(Drive("disk.img", res.getString(R.string.system), sizeGib = disk)) else emptyList()) + imports.map { (p, file, iso) -> Drive(file, p.name, readOnly = iso) }
                     Machines.store.save(Machine(id, name.trim().ifEmpty { defaultName }, source, memory, allCores, drives, network, palette.name, kernelParams = params.trim(), forwards = forwards, lan = lan))
                 }
                 onCreated(id)
@@ -138,6 +139,12 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
             if (phase.active) Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.large) { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_info); Text(str(R.string.edit_running)) } }
             Hardware(m.memoryMib, m.allCores, { m = m.copy(memoryMib = it) }) { m = m.copy(allCores = it) }
             Devices(m.network, m.forwards, m.lan, { m = m.copy(network = it) }) { f, lan -> m = m.copy(forwards = f, lan = lan) }
+            val media = m.drives.filter { it.readOnly }
+            if (media.isNotEmpty()) Section(str(R.string.drives)) {
+                val type = str(R.string.iso_file)
+                Rows { media.forEach { d -> fact(R.drawable.ic_hard_drive, d.label, type) { IconBtn(R.drawable.ic_close, str(R.string.remove, d.label)) { m = m.copy(drives = m.drives - d) } } } }
+                Note(str(R.string.eject_text))
+            }
             if (m.source == Source.KERNEL) OutlinedTextField(m.kernelParams, { m = m.copy(kernelParams = it) }, Modifier.fillMaxWidth(), label = { Text(str(R.string.kernel_params)) }, shape = MaterialTheme.shapes.large)
         }
     }

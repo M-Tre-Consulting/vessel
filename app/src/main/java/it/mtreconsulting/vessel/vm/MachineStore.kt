@@ -19,6 +19,8 @@ class MachineStore(context: Context) {
     fun get(id: String) = state.value.find { it.id == id }
 
     @Synchronized fun save(machine: Machine) {
+        // Files of removed drives. A running machine keeps its open file until it stops.
+        get(machine.id)?.let { old -> (old.drives - machine.drives.toSet()).filter { d -> machine.drives.none { it.file == d.file } }.forEach { file(machine.id, it.file).delete() } }
         dir(machine.id).mkdirs()
         val file = AtomicFile(File(dir(machine.id), "machine.json"))
         val out = file.startWrite()
