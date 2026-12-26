@@ -145,7 +145,7 @@ fun Context.ignoresBattery() = getSystemService(PowerManager::class.java).isIgno
     LaunchedEffect(Unit) { delay(140L + index * 90L); out.animateTo(1f, spec) }
     val angle = -PI / 2 + (index - (count - 1) / 2f) * PI * .56
     val (box, tint) = when (index % 3) { 0 -> colors.tertiaryContainer to colors.onTertiaryContainer; 1 -> colors.primary to colors.onPrimary; else -> colors.secondaryContainer to colors.onSecondaryContainer }
-    Box(Modifier.graphicsLayer { val r = 122.dp.toPx() * out.value; translationX = (cos(angle) * r).toFloat(); translationY = (sin(angle) * r).toFloat(); scaleX = out.value; scaleY = out.value; rotationZ = (1 - out.value) * -90f }.size(68.dp).clip(MaterialTheme.shapes.largeIncreased).background(box), Alignment.Center) { Glyph(icon, Modifier.size(32.dp), tint) }
+    Box(Modifier.graphicsLayer { val r = 138.dp.toPx() * out.value; translationX = (cos(angle) * r).toFloat(); translationY = (sin(angle) * r).toFloat(); scaleX = out.value; scaleY = out.value; rotationZ = (1 - out.value) * -90f }.size(68.dp).clip(MaterialTheme.shapes.largeIncreased).background(box), Alignment.Center) { Glyph(icon, Modifier.size(32.dp), tint) }
 }
 
 @Composable private fun Dots(step: Int, count: Int) {
