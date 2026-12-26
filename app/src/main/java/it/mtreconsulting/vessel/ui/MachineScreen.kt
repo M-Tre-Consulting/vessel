@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,14 +51,38 @@ import kotlinx.coroutines.withContext
     LaunchedEffect(phase) { if (phase is Phase.Booting) { output = false; while (!output) { delay(150); output = session.terminal.emulator.cursorRow > 0 } } }
     val live = phase is Phase.Running || phase is Phase.Booting && output
     LaunchedEffect(live) { if (!live) { full = false; controls = false } }
-    HideBars(full)
+    // A phone on its side has little height to give away.
+    val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.height.toDp() < 480.dp && it.width > it.height } }
+    var sink by remember { mutableStateOf<KeySink?>(null) }
+    HideBars(full || wide && live)
     BackHandler(full) { full = false }
 
     MachineTheme(Palette.of(machine.palette)) {
         val motion = MaterialTheme.motionScheme
         Surface(Modifier.fillMaxSize().container(id, 28.dp)) {
-            Column(if (full) Modifier.fillMaxSize().imePadding() else Modifier.fillMaxSize().safeDrawingPadding()) {
-                AnimatedVisibility(!full, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(), exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut()) {
+            val switch: @Composable (Boolean) -> Unit = { vertical ->
+                val terminal = str(R.string.terminal); val screen = str(R.string.screen)
+                if (vertical) {
+                    FilledTonalIconToggleButton(!desktop, { desktop = false }, shapes = IconButtonDefaults.toggleableShapes()) { Icon(painterResource(R.drawable.ic_terminal), terminal) }
+                    FilledTonalIconToggleButton(desktop, { desktop = true }, shapes = IconButtonDefaults.toggleableShapes()) { Icon(painterResource(R.drawable.ic_desktop_windows), screen) }
+                } else Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                    ToggleButton(!desktop, { desktop = false }, Modifier.size(52.dp, 40.dp), shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(), contentPadding = PaddingValues(0.dp)) { Icon(painterResource(R.drawable.ic_terminal), terminal, Modifier.size(22.dp)) }
+                    ToggleButton(desktop, { desktop = true }, Modifier.size(52.dp, 40.dp), shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(), contentPadding = PaddingValues(0.dp)) { Icon(painterResource(R.drawable.ic_desktop_windows), screen, Modifier.size(22.dp)) }
+                }
+            }
+            // The rail sits on the camera's side, with its buttons above and below the camera, so the content gets the rest.
+            val direction = LocalLayoutDirection.current; val cutout = WindowInsets.displayCutout.asPaddingValues()
+            val rail = wide && live && !full; val right = cutout.calculateRightPadding(direction) > 0.dp
+            val side: @Composable () -> Unit = {
+                Column(Modifier.width(56.dp).fillMaxHeight().padding(vertical = 4.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
+                    Column { IconBtn(R.drawable.ic_arrow_back, str(R.string.back), onClick = onBack); IconBtn(R.drawable.ic_tune, str(R.string.controls)) { controls = true } }
+                    Column { switch(true); IconBtn(R.drawable.ic_keyboard, str(R.string.keyboard)) { sink?.showKeyboard() } }
+                }
+            }
+            Row(when { full || rail -> Modifier.fillMaxSize().imePadding(); else -> Modifier.fillMaxSize().safeDrawingPadding() }) {
+            if (rail && !right) side()
+            Column(Modifier.weight(1f)) {
+                AnimatedVisibility(!full && !rail, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(), exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut()) {
                     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                         IconBtn(R.drawable.ic_arrow_back, str(R.string.back), onClick = onBack)
                         Column(Modifier.weight(1f)) {
@@ -63,10 +90,7 @@ import kotlinx.coroutines.withContext
                             Text(phase.label(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (live) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                                ToggleButton(!desktop, { desktop = false }, Modifier.size(52.dp, 40.dp), shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(), contentPadding = PaddingValues(0.dp)) { Icon(painterResource(R.drawable.ic_terminal), str(R.string.terminal), Modifier.size(22.dp)) }
-                                ToggleButton(desktop, { desktop = true }, Modifier.size(52.dp, 40.dp), shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(), contentPadding = PaddingValues(0.dp)) { Icon(painterResource(R.drawable.ic_desktop_windows), str(R.string.screen), Modifier.size(22.dp)) }
-                            }
+                            switch(false)
                             IconBtn(R.drawable.ic_tune, str(R.string.controls)) { controls = true }
                         } else if (!phase.active) {
                             IconBtn(R.drawable.ic_edit, str(R.string.edit_machine), onClick = onEdit)
@@ -83,10 +107,12 @@ import kotlinx.coroutines.withContext
                 ) { page ->
                     when (page) {
                         0 -> Overview(machine, phase, onLog) { Machines.start(id) }
-                        1 -> Console(session)
-                        else -> DesktopPane(session, machine, full, onControls = { controls = true }, onFull = { full = it }) { session.send("vessel-desktop\n"); desktop = false }
+                        1 -> Console(session, machine, wide) { sink = it }
+                        else -> DesktopPane(session, machine, full, wide, { sink = it }, onControls = { controls = true }, onFull = { full = it }) { session.send("vessel-desktop\n"); desktop = false }
                     }
                 }
+            }
+            if (rail && right) side()
             }
         }
         if (controls) Controls(session, machine, desktop, onClose = { controls = false }, onEdit = { controls = false; onEdit() }, onFull = { controls = false; full = true }) { controls = false; desktop = false; session.send("vessel-ssh\n") }
@@ -137,19 +163,19 @@ import kotlinx.coroutines.withContext
     }
 }
 
-@Composable private fun Console(session: VmSession) = Column(Modifier.fillMaxSize()) {
+@Composable private fun Console(session: VmSession, machine: Machine, wide: Boolean, onSink: (KeySink) -> Unit) = Column(Modifier.fillMaxSize()) {
     val colors = MaterialTheme.colorScheme; val prefs by Settings.prefs.collectAsState()
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var mods by remember { mutableStateOf(false to false) }
-    AndroidView({ TerminalView(it, session.terminal).also { v -> v.onMods = { c, a -> mods = c to a }; view = v } }, Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 6.dp)) {
+    AndroidView({ TerminalView(it, session.terminal).also { v -> if (machine.source != Source.ALPINE) v.serial = true; v.onMods = { c, a -> mods = c to a }; view = v; onSink(v) } }, Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 6.dp)) {
         it.background = colors.surface.toArgb(); it.foreground = colors.onSurface.toArgb(); it.cursor = colors.primary.toArgb(); it.fontSize = prefs.fontSize; it.invalidate()
     }
-    KeyStrip(view, mods.first, mods.second, desktop = false)
+    KeyStrip(view, mods.first, mods.second, desktop = false, compact = wide)
 }
 
 private sealed interface Link { data object Opening : Link; data class Open(val client: RfbClient) : Link; data class Closed(val password: Boolean, val message: String?) : Link }
 
-@Composable private fun DesktopPane(session: VmSession, machine: Machine, full: Boolean, onControls: () -> Unit, onFull: (Boolean) -> Unit, onInstall: () -> Unit) {
+@Composable private fun DesktopPane(session: VmSession, machine: Machine, full: Boolean, wide: Boolean, onSink: (KeySink) -> Unit, onControls: () -> Unit, onFull: (Boolean) -> Unit, onInstall: () -> Unit) {
     val context = LocalContext.current; val res = LocalResources.current; val prefs by Settings.prefs.collectAsState(); val alpine = machine.source == Source.ALPINE
     var link by remember { mutableStateOf<Link>(if (alpine) Link.Opening else Link.Closed(false, null)) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -172,7 +198,7 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
         is Link.Open -> Column(Modifier.fillMaxSize()) {
             var view by remember(l) { mutableStateOf<DesktopView?>(null) }; var mods by remember { mutableStateOf(false to false) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                key(l) { AndroidView({ DesktopView(it, l.client).also { v -> v.contentDescription = res.getString(R.string.screen); v.onMods = { c, a -> mods = c to a }; view = v } }, Modifier.fillMaxSize().clipToBounds()) { it.desktopScale = prefs.desktopScale; it.trackpad = prefs.trackpad } }
+                key(l) { AndroidView({ DesktopView(it, l.client).also { v -> v.contentDescription = res.getString(R.string.screen); v.onMods = { c, a -> mods = c to a }; view = v; onSink(v) } }, Modifier.fillMaxSize().clipToBounds()) { it.desktopScale = prefs.desktopScale; it.trackpad = prefs.trackpad } }
                 // The connection is up before the desktop has drawn anything.
                 var waiting by remember(l) { mutableStateOf(alpine) }
                 LaunchedEffect(l) { repeat(150) { if (!waiting) return@LaunchedEffect; if (l.client.painted) waiting = false; delay(200) }; waiting = false }
@@ -187,7 +213,7 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
                     }
                 }
             }
-            if (!full || androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0) KeyStrip(view, mods.first, mods.second, desktop = true)
+            if (!full || androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current) > 0) KeyStrip(view, mods.first, mods.second, desktop = true, compact = wide)
         }
         is Link.Closed -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             MorphingShape(MaterialShapes.Cookie6Sided, MaterialTheme.colorScheme.primaryContainer, Modifier.size(144.dp)) { Glyph(R.drawable.ic_desktop_windows, Modifier.size(56.dp), MaterialTheme.colorScheme.onPrimaryContainer) }

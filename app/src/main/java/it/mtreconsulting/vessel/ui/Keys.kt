@@ -36,17 +36,17 @@ private val KEYS = listOf(
 ) + (1..12).map { Key(R.string.cap_function, KeyEvent.KEYCODE_F1 + it - 1, number = it) }
 
 /** The keys a phone keyboard lacks, in one scrolling strip, with the keyboard itself always in reach. */
-@Composable fun KeyStrip(sink: KeySink?, ctrl: Boolean, alt: Boolean, desktop: Boolean, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable fun KeyStrip(sink: KeySink?, ctrl: Boolean, alt: Boolean, desktop: Boolean, compact: Boolean = false, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = if (compact) 2.dp else 4.dp), Arrangement.spacedBy(4.dp)) {
         (if (desktop) listOf(Key(R.string.cap_super, KeyEvent.KEYCODE_META_LEFT)) + KEYS else KEYS).forEach { k ->
             val label = str(k.cap, k.number); val name = k.name?.let { str(it) }; val held = k.code == CTRL && ctrl || k.code == ALT && alt
             Button(
                 onClick = { when (k.code) { CTRL -> sink?.ctrl = !ctrl; ALT -> sink?.alt = !alt; SYMBOL -> sink?.type(label); else -> sink?.key(k.code) } },
-                shapes = ButtonDefaults.shapes(MaterialTheme.shapes.medium, MaterialTheme.shapes.extraLarge), contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(44.dp).widthIn(min = 44.dp).semantics { name?.let { contentDescription = it } },
+                shapes = ButtonDefaults.shapes(MaterialTheme.shapes.medium, MaterialTheme.shapes.extraLarge), contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(if (compact) 36.dp else 44.dp).widthIn(min = 44.dp).semantics { name?.let { contentDescription = it } },
                 colors = ButtonDefaults.buttonColors(if (held) colors.primary else colors.surfaceContainerHighest, if (held) colors.onPrimary else colors.onSurface),
             ) { Text(label, style = MaterialTheme.typography.labelLarge) }
         }
     }
-    FilledTonalIconButton(onClick = { sink?.showKeyboard() }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(start = 4.dp).size(48.dp)) { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_keyboard), str(R.string.keyboard)) }
+    if (!compact) FilledTonalIconButton(onClick = { sink?.showKeyboard() }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(start = 4.dp).size(48.dp)) { Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_keyboard), str(R.string.keyboard)) }
 }
