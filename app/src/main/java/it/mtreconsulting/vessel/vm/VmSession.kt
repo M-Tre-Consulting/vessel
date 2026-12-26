@@ -1,0 +1,181 @@
+package it.mtreconsulting.vessel.vm
+
+import android.content.Context
+import android.system.virtualmachine.VirtualMachine
+import android.system.virtualmachine.VirtualMachineCallback
+import android.system.virtualmachine.VirtualMachineConfig
+import android.system.virtualmachine.VirtualMachineCustomImageConfig
+import android.system.virtualmachine.VirtualMachineCustomImageConfig.Disk
+import android.system.virtualmachine.VirtualMachineCustomImageConfig.GpuConfig
+import android.system.virtualmachine.VirtualMachineManager
+import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import it.mtreconsulting.vessel.R
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** Runs one machine, from download to shutdown. The same object is reused each time it starts. */
+class VmSession(private val context: Context, private val store: MachineStore, private val alpine: Alpine, val id: String) {
+    private val phaseState = MutableStateFlow<Phase>(Phase.Stopped)
+    val phase = phaseState.asStateFlow()
+    val terminal = TerminalHost(::send)
+    @Volatile var onOutput: (ByteArray, Int) -> Unit = { _, _ -> }
+
+    private val writer = Executors.newSingleThreadExecutor()
+    @Volatile private var input: OutputStream? = null
+    @Volatile private var vm: VirtualMachine? = null
+    @Volatile private var stopRequested = false
+    @Volatile private var restart = false
+    private val forwarder = PortForwarder()
+    private val log = VmLog(context, logFile)
+    val logFile get() = store.file(id, "log.txt")
+
+    fun start(onEnd: () -> Unit) {
+        stopRequested = false; restart = false; phaseState.value = Phase.Booting
+        terminal.feed("\u001bc\u001b[3J".toByteArray())
+        thread(name = "vm-$id") {
+            do { restart = false; stopRequested = false; cycle() } while (restart)
+            onEnd()
+        }
+    }
+
+    private fun cycle() {
+        log.begin(store.get(id)!!)
+        try {
+            val managed = store.get(id)!!.source == Source.ALPINE
+            if (managed && !alpine.ready) synchronized(LOCK) { alpine.prepare { step, p -> phaseState.value = Phase.Preparing(step, p) } }
+            if (managed && !store.get(id)!!.installed && !stopRequested) {
+                phaseState.value = Phase.Installing
+                val tail = run(install = true)
+                if (!stopRequested) {
+                    check(Alpine.INSTALLED in tail) { context.getString(R.string.error_install) + " " + tail.lines().lastOrNull { "failed" in it }.orEmpty() }
+                    store.save(store.get(id)!!.copy(installed = true))
+                }
+            }
+            if (!stopRequested) { phaseState.value = Phase.Booting; run(install = false) }
+            phaseState.value = Phase.Stopped
+        } catch (e: Throwable) {
+            Log.e(TAG, "Session failed", e); log.add("failed: ${e.stackTraceToString()}")
+            phaseState.value = if (stopRequested) Phase.Stopped else Phase.Failed(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    fun send(text: String) = send(text.toByteArray())
+    fun send(bytes: ByteArray) { writer.execute { runCatching { input?.apply { write(bytes); flush() } } } }
+
+    /** Asks the guest to power off, then forces it if it has not stopped in time. */
+    fun shutDown() {
+        val wasRunning = phase.value is Phase.Running && store.get(id)?.source == Source.ALPINE
+        phaseState.value = Phase.Stopping; stopRequested = true
+        if (wasRunning) send("\u0003\npoweroff\n") else forceStop()
+        thread { Thread.sleep(10_000); if (phaseState.value is Phase.Stopping) forceStop() }
+    }
+    fun restart() { restart = true; shutDown() }
+    fun applyForwards() { if (vm != null) store.get(id)?.let { m -> thread { forwarder.update(if (m.network) m.forwards else emptyList(), m.lan) } } }
+
+    /** Opens the desktop our Alpine offers over vsock. Throws if there is none. */
+    fun openScreen(): RfbClient {
+        val socket = (vm ?: throw IOException(context.getString(R.string.state_off))).connectVsock(Alpine.SCREEN_PORT)
+        return RfbClient(FileInputStream(socket.fileDescriptor), FileOutputStream(socket.fileDescriptor), socket, null).also { try { it.connect() } catch (e: Exception) { it.close(); throw e } }
+    }
+    /** Opens a VNC server that the guest runs on its network. */
+    fun openVnc(port: Int, password: String?): RfbClient {
+        val socket = PortForwarder.connect(port) ?: throw IOException(context.getString(R.string.error_no_vnc, port))
+        socket.tcpNoDelay = true
+        return RfbClient(socket.getInputStream(), socket.getOutputStream(), socket, password).also { try { it.connect() } catch (e: Exception) { it.close(); throw e } }
+    }
+
+    fun forceStop() { stopRequested = true; runCatching { vm?.stop() } }
+
+    /** Runs the VM until it stops and returns the end of its console output. */
+    private fun run(install: Boolean): String {
+        val machine = store.get(id)!!
+        val image = VirtualMachineCustomImageConfig.Builder().setName(id)
+        when (machine.source) {
+            Source.ALPINE -> {
+                image.setKernelPath(alpine.kernel.path).setInitrdPath((if (install) alpine.installerInitrd else alpine.initrd).path)
+                val params = if (install) Alpine.INSTALL_PARAMS else "${Alpine.RUN_PARAMS} vessel.time=${System.currentTimeMillis() / 1000}"
+                params.split(" ").forEach { image.addParam(it) }
+            }
+            Source.UEFI -> image.setBootloaderPath(UEFI_FIRMWARE)
+            Source.KERNEL -> {
+                image.setKernelPath(store.file(id, "kernel").path)
+                store.file(id, "initrd").takeIf { it.exists() }?.let { image.setInitrdPath(it.path) }
+                machine.kernelParams.split(" ").filter { it.isNotBlank() }.forEach { image.addParam(it) }
+            }
+        }
+        if (install) image.addDisk(Disk.RODisk(alpine.iso.path))
+        machine.drives.forEach { val path = store.file(id, it.file).path; image.addDisk(if (it.readOnly) Disk.RODisk(path) else Disk.RWDisk(path)) }
+        image.useNetwork(machine.network && !install)
+        // Always attached: without a GPU, Android switches to a reduced crosvm that has no network support.
+        image.setGpuConfig(
+            GpuConfig.Builder().setBackend("gfxstream")
+                .setRendererUseEgl(false).setRendererUseGles(false).setRendererUseGlx(false)
+                .setRendererUseSurfaceless(true).setRendererUseVulkan(true)
+                .setContextTypes(arrayOf("gfxstream-vulkan", "gfxstream-composer")).build(),
+        )
+        val config = VirtualMachineConfig.Builder(context).setProtectedVm(false)
+            .setMemoryBytes(machine.memoryMib.toLong() shl 20).setCpuTopology(if (machine.allCores) 1 else 0)
+            .setDebugLevel(1).setVmOutputCaptured(true).setVmConsoleInputSupported(true).setConsoleInputDevice(if (machine.source == Source.UEFI) "ttyS0" else "hvc0")
+            .setCustomImageConfig(image.build()).build()
+
+        val manager = context.getSystemService(VirtualMachineManager::class.java)
+        runCatching { manager.delete(id) }
+        val stopped = CountDownLatch(1); var error: String? = null
+        val current = manager.create(id, config)
+        current.setCallback(Executors.newSingleThreadExecutor(), object : VirtualMachineCallback {
+            override fun onPayloadStarted(vm: VirtualMachine) = Unit
+            override fun onPayloadReady(vm: VirtualMachine) = Unit
+            override fun onPayloadFinished(vm: VirtualMachine, exitCode: Int) = Unit
+            override fun onError(vm: VirtualMachine, errorCode: Int, message: String) { error = message; log.add("error $errorCode: $message") }
+            override fun onStopped(vm: VirtualMachine, reason: Int) { Log.i(TAG, "stopped, reason $reason"); log.add("stopped, reason $reason"); stopped.countDown() }
+        })
+        vm = current; val began = System.nanoTime()
+        val tail = StringBuilder()
+        try {
+            current.run()
+            input = current.consoleInput
+            if (!install) applyForwards()
+            // Only our own Alpine image reports when it is ready.
+            if (machine.source != Source.ALPINE) phaseState.value = Phase.Running
+            thread { runCatching { current.logOutput.bufferedReader().forEachLine { log.add("vm: $it") } } }
+            val reader = thread {
+                runCatching {
+                    val stream = current.consoleOutput; val buffer = ByteArray(1 shl 14)
+                    while (true) {
+                        val n = stream.read(buffer); if (n < 0) break
+                        if (!install) terminal.feed(buffer.copyOf(n))
+                        onOutput(buffer, n)
+                        tail.append(String(buffer, 0, n, Charsets.ISO_8859_1)); if (tail.length > 8192) tail.delete(0, tail.length - 4096)
+                        if (phaseState.value is Phase.Booting && Alpine.READY in tail) phaseState.value = Phase.Running
+                    }
+                }
+            }
+            if (install) check(stopped.await(3, TimeUnit.MINUTES)) { context.getString(R.string.error_install) } else stopped.await()
+            reader.join(1000)
+        } finally {
+            forwarder.close(); input = null; vm = null
+            runCatching { current.close() }; runCatching { manager.delete(id) }
+        }
+        val reason = log.finish(tail.toString())
+        error?.let { if (!stopRequested) throw IllegalStateException(it) }
+        // Shutting down from inside is fine. Stopping before the system was up is not.
+        val early = if (machine.source == Source.ALPINE) phaseState.value is Phase.Booting else System.nanoTime() - began < 5_000_000_000
+        if (!stopRequested && early) throw IllegalStateException(context.getString(R.string.error_stopped) + (reason?.let { "\n$it" } ?: ""))
+        return tail.toString()
+    }
+
+    private companion object {
+        const val TAG = "VesselVm"
+        /** U-Boot from the phone's own virtualization module. It implements UEFI, so it can start ARM64 ISOs. */
+        const val UEFI_FIRMWARE = "/apex/com.android.virt/etc/u-boot.bin"
+        val LOCK = Any()
+    }
+}
