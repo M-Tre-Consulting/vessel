@@ -35,8 +35,14 @@ class TerminalView(context: Context, private val host: TerminalHost) : View(cont
     /** Text size in sp. */
     var fontSize = 0; set(v) {
         if (v == field) return
-        field = v; paint.textSize = v * density * resources.configuration.fontScale
-        cellW = paint.measureText("M"); cellH = ceil(paint.fontSpacing); ascent = -paint.fontMetrics.ascent; sized = false; if (width > 0) onSizeChanged(width, height, width, height)
+        field = v; measure(); if (width > 0) onSizeChanged(width, height, width, height)
+    }
+    /** Systems on a serial console draw for 80 columns, whatever the real size. The text is scaled so that 80 by 24 fills the view. */
+    var serial = false
+    private fun measure() {
+        paint.textSize = fontSize * density * resources.configuration.fontScale
+        if (serial && width > 0) paint.textSize *= min(width / (paint.measureText("M") * 80), height / (ceil(paint.fontSpacing) * 24)) * .995f
+        cellW = paint.measureText("M"); cellH = ceil(paint.fontSpacing); ascent = -paint.fontMetrics.ascent; sized = false
     }
     private var topRow = 0; private var scrolled = 0f; private var sized = false
 
@@ -63,7 +69,8 @@ class TerminalView(context: Context, private val host: TerminalHost) : View(cont
 
     override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
         // A serial console cannot tell the guest about new sizes, so rows only grow. The keyboard pans the view instead.
-        val columns = max(20, (w / cellW).toInt()); val rows = max(8, (h / cellH).toInt())
+        if (w != oldW) measure()
+        val columns = if (serial) 80 else max(20, (w / cellW).toInt()); val rows = max(8, (h / cellH).toInt())
         if (w > 0 && h > 0 && (!sized || columns != emulator.mColumns || rows > emulator.mRows)) { emulator.resize(columns, rows); sized = true }
         invalidate()
     }
@@ -75,7 +82,7 @@ class TerminalView(context: Context, private val host: TerminalHost) : View(cont
         val screen = emulator.screen; val columns = emulator.mColumns; val palette = emulator.mColors.mCurrentColors
         val visible = (height / cellH).toInt()
         val pan = if (topRow == 0) max(0, emulator.cursorRow - visible + 1) else 0
-        canvas.translate(0f, -pan * cellH)
+        canvas.translate(if (serial) (width - columns * cellW) / 2 else 0f, -pan * cellH)
         fun color(index: Int, fallback: Int) = when {
             index and 0xff000000.toInt() == 0xff000000.toInt() -> index
             index == TextStyle.COLOR_INDEX_FOREGROUND || index == TextStyle.COLOR_INDEX_BACKGROUND || index == TextStyle.COLOR_INDEX_CURSOR -> fallback
