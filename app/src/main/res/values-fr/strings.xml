@@ -1,11 +1,11 @@
 <resources>
+    <string name="starting_desktop">Démarrage du bureau</string>
     <string name="internet">Accès à Internet</string>
     <string name="log">Journal</string>
     <string name="log_text">Détails du dernier démarrage</string>
     <string name="show_log">Afficher le journal</string>
     <string name="share">Partager</string>
     <string name="error_stopped">La machine s’est arrêtée avant la fin du démarrage.</string>
-    <string name="service_purpose">Garde actives les machines virtuelles que vous avez démarrées</string>
     <string name="gigabytes">%1$d Go</string>
     <string name="megabytes">%1$d Mo</string>
     <string name="notification_channel">Machines actives</string>

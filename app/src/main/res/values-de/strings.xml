@@ -1,11 +1,11 @@
 <resources>
+    <string name="starting_desktop">Desktop wird gestartet</string>
     <string name="internet">Internetzugang</string>
     <string name="log">Protokoll</string>
     <string name="log_text">Details zum letzten Start</string>
     <string name="show_log">Protokoll anzeigen</string>
     <string name="share">Teilen</string>
     <string name="error_stopped">Die Maschine wurde beendet, bevor sie fertig gestartet war.</string>
-    <string name="service_purpose">Hält die von dir gestarteten virtuellen Maschinen am Laufen</string>
     <string name="gigabytes">%1$d GB</string>
     <string name="megabytes">%1$d MB</string>
     <string name="notification_channel">Laufende Maschinen</string>

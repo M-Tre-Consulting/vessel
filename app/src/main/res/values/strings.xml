@@ -1,4 +1,5 @@
 <resources>
+    <string name="service_purpose" translatable="false">Keeps the virtual machines you started running</string>
     <string name="app_name" translatable="false">Vessel</string>
     <string name="company" translatable="false">M-Tre Consulting</string>
     <string name="email" translatable="false">info@mtre-consulting.it</string>
@@ -30,13 +31,13 @@
     <string name="copyright_year" translatable="false">© %1$s</string>
     <string name="port_pair" translatable="false">%1$d → %2$d</string>
     <string name="controller_text" translatable="false">M-Tre Consulting, Italia\nSimone Rolando – P.IVA 01866720095\nNicolò Perri – P.IVA 01949510091\nEmad Alaa Soliman Mohamed Soliman – P.IVA 01949520090</string>
+    <string name="starting_desktop">Starting the desktop</string>
     <string name="internet">Internet access</string>
     <string name="log">Log</string>
     <string name="log_text">Details of the last start</string>
     <string name="show_log">Show log</string>
     <string name="share">Share</string>
     <string name="error_stopped">The machine stopped before it finished starting.</string>
-    <string name="service_purpose">Keeps the virtual machines you started running</string>
     <string name="gigabytes">%1$d GB</string>
     <string name="megabytes">%1$d MB</string>
     <string name="notification_channel">Running machines</string>

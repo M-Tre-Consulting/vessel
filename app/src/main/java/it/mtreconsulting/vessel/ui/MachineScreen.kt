@@ -14,8 +14,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -27,6 +29,7 @@ import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.Settings
 import it.mtreconsulting.vessel.vm.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable fun MachineScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit, onLog: () -> Unit) {
@@ -42,7 +45,7 @@ import kotlinx.coroutines.withContext
     var full by rememberSaveable { mutableStateOf(false) }
     // Output reached the console, so there is something to see even before the machine reports ready.
     var output by remember { mutableStateOf(session.terminal.emulator.cursorRow > 0) }
-    LaunchedEffect(phase) { if (phase is Phase.Booting) { output = false; while (!output) { kotlinx.coroutines.delay(150); output = session.terminal.emulator.cursorRow > 0 } } }
+    LaunchedEffect(phase) { if (phase is Phase.Booting) { output = false; while (!output) { delay(150); output = session.terminal.emulator.cursorRow > 0 } } }
     val live = phase is Phase.Running || phase is Phase.Booting && output
     LaunchedEffect(live) { if (!live) { full = false; controls = false } }
     HideBars(full)
@@ -138,7 +141,7 @@ import kotlinx.coroutines.withContext
     val colors = MaterialTheme.colorScheme; val prefs by Settings.prefs.collectAsState()
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var mods by remember { mutableStateOf(false to false) }
-    AndroidView({ TerminalView(it, session.terminal).also { v -> v.onMods = { c, a -> mods = c to a }; view = v } }, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)) {
+    AndroidView({ TerminalView(it, session.terminal).also { v -> v.onMods = { c, a -> mods = c to a }; view = v } }, Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 6.dp)) {
         it.background = colors.surface.toArgb(); it.foreground = colors.onSurface.toArgb(); it.cursor = colors.primary.toArgb(); it.fontSize = prefs.fontSize; it.invalidate()
     }
     KeyStrip(view, mods.first, mods.second, desktop = false)
@@ -147,7 +150,7 @@ import kotlinx.coroutines.withContext
 private sealed interface Link { data object Opening : Link; data class Open(val client: RfbClient) : Link; data class Closed(val password: Boolean, val message: String?) : Link }
 
 @Composable private fun DesktopPane(session: VmSession, machine: Machine, full: Boolean, onControls: () -> Unit, onFull: (Boolean) -> Unit, onInstall: () -> Unit) {
-    val context = LocalContext.current; val prefs by Settings.prefs.collectAsState(); val alpine = machine.source == Source.ALPINE
+    val context = LocalContext.current; val res = LocalResources.current; val prefs by Settings.prefs.collectAsState(); val alpine = machine.source == Source.ALPINE
     var link by remember { mutableStateOf<Link>(if (alpine) Link.Opening else Link.Closed(false, null)) }
     var attempt by remember { mutableIntStateOf(0) }
     var port by rememberSaveable { mutableStateOf("5900") }; var password by remember { mutableStateOf("") }
@@ -157,10 +160,10 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
         // The connection belongs to this pane, so close it if the pane goes away while connecting.
         val result = withContext(Dispatchers.IO) { runCatching { if (alpine) session.openScreen() else session.openVnc(port.toIntOrNull() ?: 5900, password.ifEmpty { null }) } }
         result.onSuccess { client ->
-            client.onEnd = { _ -> context.mainExecutor.execute { if ((link as? Link.Open)?.client === client) link = Link.Closed(false, context.getString(R.string.error_closed)) } }
+            client.onEnd = { _ -> context.mainExecutor.execute { if ((link as? Link.Open)?.client === client) link = Link.Closed(false, res.getString(R.string.error_closed)) } }
             client.onClipboard = { text -> context.mainExecutor.execute { context.copy(text) } }
             link = Link.Open(client)
-        }.onFailure { link = Link.Closed(it is PasswordNeeded, if (it is PasswordNeeded) null else if (it is RfbError) context.getString(it.text) else if (it is java.io.EOFException) context.getString(R.string.error_closed) else it.message) }
+        }.onFailure { link = Link.Closed(it is PasswordNeeded, if (it is PasswordNeeded) null else if (it is RfbError) res.getString(it.text) else if (it is java.io.EOFException) res.getString(R.string.error_closed) else it.message) }
     }
     DisposableEffect(Unit) { onDispose { (link as? Link.Open)?.client?.close() } }
 
@@ -169,7 +172,13 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
         is Link.Open -> Column(Modifier.fillMaxSize()) {
             var view by remember(l) { mutableStateOf<DesktopView?>(null) }; var mods by remember { mutableStateOf(false to false) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                key(l) { AndroidView({ DesktopView(it, l.client).also { v -> v.contentDescription = context.getString(R.string.screen); v.onMods = { c, a -> mods = c to a }; view = v } }, Modifier.fillMaxSize()) { it.desktopScale = prefs.desktopScale; it.trackpad = prefs.trackpad } }
+                key(l) { AndroidView({ DesktopView(it, l.client).also { v -> v.contentDescription = res.getString(R.string.screen); v.onMods = { c, a -> mods = c to a }; view = v } }, Modifier.fillMaxSize().clipToBounds()) { it.desktopScale = prefs.desktopScale; it.trackpad = prefs.trackpad } }
+                // The connection is up before the desktop has drawn anything.
+                var waiting by remember(l) { mutableStateOf(alpine) }
+                LaunchedEffect(l) { repeat(150) { if (!waiting) return@LaunchedEffect; if (l.client.painted) waiting = false; delay(200) }; waiting = false }
+                androidx.compose.animation.AnimatedVisibility(waiting, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut(MaterialTheme.motionScheme.slowEffectsSpec())) {
+                    Surface { Column(Modifier.fillMaxSize(), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { ContainedLoadingIndicator(Modifier.size(80.dp)); Text(str(R.string.starting_desktop), style = MaterialTheme.typography.titleLargeEmphasized) } }
+                }
                 if (full) Row(Modifier.align(Alignment.CenterEnd).padding(4.dp)) {
                     VerticalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.standardFloatingToolbarColors()) {
                         IconBtn(R.drawable.ic_fullscreen_exit, str(R.string.exit_full)) { onFull(false) }

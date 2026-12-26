@@ -1,11 +1,11 @@
 <resources>
+    <string name="starting_desktop">Avvio del desktop</string>
     <string name="internet">Accesso a Internet</string>
     <string name="log">Registro</string>
     <string name="log_text">Dettagli dell’ultimo avvio</string>
     <string name="show_log">Mostra registro</string>
     <string name="share">Condividi</string>
     <string name="error_stopped">La macchina si è fermata prima di completare l’avvio.</string>
-    <string name="service_purpose">Tiene accese le macchine virtuali che hai avviato</string>
     <string name="gigabytes">%1$d GB</string>
     <string name="megabytes">%1$d MB</string>
     <string name="notification_channel">Macchine accese</string>

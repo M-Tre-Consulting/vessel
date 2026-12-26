@@ -1,11 +1,11 @@
 <resources>
+    <string name="starting_desktop">Iniciando el escritorio</string>
     <string name="internet">Acceso a Internet</string>
     <string name="log">Registro</string>
     <string name="log_text">Detalles del último inicio</string>
     <string name="show_log">Ver registro</string>
     <string name="share">Compartir</string>
     <string name="error_stopped">La máquina se detuvo antes de terminar de iniciarse.</string>
-    <string name="service_purpose">Mantiene en marcha las máquinas virtuales que iniciaste</string>
     <string name="gigabytes">%1$d GB</string>
     <string name="megabytes">%1$d MB</string>
     <string name="notification_channel">Máquinas en marcha</string>

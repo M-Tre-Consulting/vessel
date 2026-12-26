@@ -27,6 +27,8 @@ class RfbClient(input: InputStream, output: OutputStream, private val transport:
     private val writer = Executors.newSingleThreadExecutor()
     @Volatile var bitmap: Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888); private set
     val lock = Any()
+    /** False while the desktop is still all black, which means nothing has been drawn yet. */
+    @Volatile var painted = false; private set
     @Volatile var onFrame: () -> Unit = {}
     @Volatile var onClipboard: (String) -> Unit = {}
     @Volatile var onEnd: (Throwable?) -> Unit = {}
@@ -84,6 +86,7 @@ class RfbClient(input: InputStream, output: OutputStream, private val transport:
                     val n = minOf(rows, h - row); inp.readFully(bytes, 0, w * n * 4)
                     ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(pixels, 0, w * n)
                     for (i in 0 until w * n) pixels[i] = pixels[i] or 0xff000000.toInt()
+                    if (!painted) painted = (0 until w * n).any { pixels[it] and 0xffffff != 0 }
                     synchronized(lock) { bitmap.setPixels(pixels, 0, w, x, y + row, w, n) }; row += n
                 }
             }
