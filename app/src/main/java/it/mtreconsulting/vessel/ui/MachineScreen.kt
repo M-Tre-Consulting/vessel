@@ -1,0 +1,240 @@
+package it.mtreconsulting.vessel.ui
+
+import android.view.WindowInsets as SystemInsets
+import android.view.WindowInsetsController
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import it.mtreconsulting.vessel.R
+import it.mtreconsulting.vessel.Settings
+import it.mtreconsulting.vessel.vm.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable fun MachineScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit, onLog: () -> Unit) {
+    val machines by Machines.store.machines.collectAsState()
+    // Keep the last known machine while the screen animates away after a delete.
+    var kept by remember { mutableStateOf<Machine?>(null) }
+    val machine = machines.find { it.id == id }?.also { kept = it } ?: kept ?: return
+    val session = remember(id) { Machines.session(id) }
+    val phase by session.phase.collectAsState()
+    var confirm by remember { mutableStateOf(false) }
+    var controls by remember { mutableStateOf(false) }
+    var desktop by rememberSaveable { mutableStateOf(false) }
+    var full by rememberSaveable { mutableStateOf(false) }
+    // Output reached the console, so there is something to see even before the machine reports ready.
+    var output by remember { mutableStateOf(session.terminal.emulator.cursorRow > 0) }
+    LaunchedEffect(phase) { if (phase is Phase.Booting) { output = false; while (!output) { kotlinx.coroutines.delay(150); output = session.terminal.emulator.cursorRow > 0 } } }
+    val live = phase is Phase.Running || phase is Phase.Booting && output
+    LaunchedEffect(live) { if (!live) { full = false; controls = false } }
+    HideBars(full)
+    BackHandler(full) { full = false }
+
+    MachineTheme(Palette.of(machine.palette)) {
+        val motion = MaterialTheme.motionScheme
+        Surface(Modifier.fillMaxSize().container(id, 28.dp)) {
+            Column(if (full) Modifier.fillMaxSize().imePadding() else Modifier.fillMaxSize().safeDrawingPadding()) {
+                AnimatedVisibility(!full, enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(), exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut()) {
+                    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                        IconBtn(R.drawable.ic_arrow_back, str(R.string.back), onClick = onBack)
+                        Column(Modifier.weight(1f)) {
+                            Text(machine.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(phase.label(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (live) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                                ToggleButton(!desktop, { desktop = false }, Modifier.size(52.dp, 40.dp), shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(), contentPadding = PaddingValues(0.dp)) { Icon(painterResource(R.drawable.ic_terminal), str(R.string.terminal), Modifier.size(22.dp)) }
+                                ToggleButton(desktop, { desktop = true }, Modifier.size(52.dp, 40.dp), shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(), contentPadding = PaddingValues(0.dp)) { Icon(painterResource(R.drawable.ic_desktop_windows), str(R.string.screen), Modifier.size(22.dp)) }
+                            }
+                            IconBtn(R.drawable.ic_tune, str(R.string.controls)) { controls = true }
+                        } else if (!phase.active) {
+                            IconBtn(R.drawable.ic_edit, str(R.string.edit_machine), onClick = onEdit)
+                            IconBtn(R.drawable.ic_delete, str(R.string.delete)) { confirm = true }
+                        }
+                    }
+                }
+                AnimatedContent(
+                    if (!live) 0 else if (desktop) 2 else 1, Modifier.weight(1f), label = "content",
+                    transitionSpec = {
+                        if (initialState > 0 && targetState > 0) { val d = targetState - initialState; slideInHorizontally(motion.defaultSpatialSpec()) { it * d } togetherWith slideOutHorizontally(motion.defaultSpatialSpec()) { -it * d } }
+                        else fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), .92f) togetherWith fadeOut(motion.fastEffectsSpec())
+                    },
+                ) { page ->
+                    when (page) {
+                        0 -> Overview(machine, phase, onLog) { Machines.start(id) }
+                        1 -> Console(session)
+                        else -> DesktopPane(session, machine, full, onControls = { controls = true }, onFull = { full = it }) { session.send("vessel-desktop\n"); desktop = false }
+                    }
+                }
+            }
+        }
+        if (controls) Controls(session, machine, desktop, onClose = { controls = false }, onEdit = { controls = false; onEdit() }, onFull = { controls = false; full = true }) { controls = false; desktop = false; session.send("vessel-ssh\n") }
+        if (confirm) AlertDialog(
+            onDismissRequest = { confirm = false }, icon = { Glyph(R.drawable.ic_delete) },
+            title = { Text(str(R.string.delete_title, machine.name)) }, text = { Text(str(R.string.delete_text)) },
+            confirmButton = { Button(onClick = { confirm = false; onBack(); Machines.delete(id) }, shapes = ButtonDefaults.shapes(), colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError)) { Text(str(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = { confirm = false }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable private fun HideBars(hide: Boolean) {
+    val controller = LocalActivity.current?.window?.insetsController ?: return
+    DisposableEffect(hide) {
+        if (hide) { controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; controller.hide(SystemInsets.Type.systemBars()) }
+        onDispose { if (hide) controller.show(SystemInsets.Type.systemBars()) }
+    }
+}
+
+@Composable private fun Overview(machine: Machine, phase: Phase, onLog: () -> Unit, onStart: () -> Unit) = Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
+        StateShape(phase, 208.dp, Modifier.padding(vertical = 24.dp))
+        when (phase) {
+            is Phase.Preparing -> {
+                Text(phase.step, style = MaterialTheme.typography.headlineSmallEmphasized)
+                val p = phase.progress
+                if (p != null) LinearWavyProgressIndicator({ p }, Modifier.padding(24.dp).fillMaxWidth()) else LinearWavyProgressIndicator(Modifier.padding(24.dp).fillMaxWidth())
+            }
+            Phase.Installing -> { Text(str(R.string.installing_alpine), style = MaterialTheme.typography.headlineSmallEmphasized); Note(str(R.string.installing_text), Modifier.padding(top = 8.dp)) }
+            Phase.Booting, Phase.Stopping, Phase.Running -> Text(phase.label(), style = MaterialTheme.typography.headlineSmallEmphasized)
+            is Phase.Failed -> { Text(phase.label(), style = MaterialTheme.typography.headlineSmallEmphasized); Text(phase.message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center); FilledTonalButton(onClick = onLog, shapes = ButtonDefaults.shapes()) { Text(str(R.string.show_log)) } }
+            Phase.Stopped -> {
+                val network = when { !machine.network -> str(R.string.off); machine.forwards.isEmpty() -> str(R.string.on); else -> machine.forwards.map { f -> Service.of(f)?.let { str(it.label) } ?: "${f.host}" }.joinToString() }
+                val rows = listOf(
+                    Triple(R.drawable.ic_computer, str(R.string.system), machine.source.label()), Triple(R.drawable.ic_memory, str(R.string.memory), memoryLabel(machine.memoryMib)),
+                    Triple(R.drawable.ic_developer_board, str(R.string.processor), str(if (machine.allCores) R.string.all_cores else R.string.one_core)),
+                    Triple(R.drawable.ic_hard_drive, str(R.string.drives), machine.drives.map { if (it.sizeGib > 0) "${it.label} ${str(R.string.gigabytes, it.sizeGib)}" else it.label }.joinToString().ifEmpty { str(R.string.none) }),
+                    Triple(R.drawable.ic_lan, str(R.string.network), network),
+                )
+                val log = str(R.string.log); val logText = str(R.string.log_text); val hasLog = remember(machine.id) { Machines.session(machine.id).logFile.exists() }
+                Box(Modifier.padding(bottom = 16.dp)) { Rows { rows.forEach { (icon, label, value) -> fact(icon, label, value) }; if (hasLog) action(R.drawable.ic_article, log, logText, onClick = onLog) } }
+            }
+        }
+    }
+    if (!phase.active) Button(onClick = onStart, shapes = ButtonDefaults.shapesFor(ButtonDefaults.LargeContainerHeight), modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).heightIn(ButtonDefaults.LargeContainerHeight)) {
+        Icon(painterResource(R.drawable.ic_play_arrow), null, Modifier.size(ButtonDefaults.LargeIconSize)); Spacer(Modifier.width(12.dp)); Text(str(R.string.start), style = MaterialTheme.typography.headlineSmallEmphasized)
+    }
+}
+
+@Composable private fun Console(session: VmSession) = Column(Modifier.fillMaxSize()) {
+    val colors = MaterialTheme.colorScheme; val prefs by Settings.prefs.collectAsState()
+    var view by remember { mutableStateOf<TerminalView?>(null) }
+    var mods by remember { mutableStateOf(false to false) }
+    AndroidView({ TerminalView(it, session.terminal).also { v -> v.onMods = { c, a -> mods = c to a }; view = v } }, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp)) {
+        it.background = colors.surface.toArgb(); it.foreground = colors.onSurface.toArgb(); it.cursor = colors.primary.toArgb(); it.fontSize = prefs.fontSize; it.invalidate()
+    }
+    KeyStrip(view, mods.first, mods.second, desktop = false)
+}
+
+private sealed interface Link { data object Opening : Link; data class Open(val client: RfbClient) : Link; data class Closed(val password: Boolean, val message: String?) : Link }
+
+@Composable private fun DesktopPane(session: VmSession, machine: Machine, full: Boolean, onControls: () -> Unit, onFull: (Boolean) -> Unit, onInstall: () -> Unit) {
+    val context = LocalContext.current; val prefs by Settings.prefs.collectAsState(); val alpine = machine.source == Source.ALPINE
+    var link by remember { mutableStateOf<Link>(if (alpine) Link.Opening else Link.Closed(false, null)) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var port by rememberSaveable { mutableStateOf("5900") }; var password by remember { mutableStateOf("") }
+    LaunchedEffect(attempt) {
+        if (attempt == 0 && !alpine) return@LaunchedEffect
+        link = Link.Opening
+        // The connection belongs to this pane, so close it if the pane goes away while connecting.
+        val result = withContext(Dispatchers.IO) { runCatching { if (alpine) session.openScreen() else session.openVnc(port.toIntOrNull() ?: 5900, password.ifEmpty { null }) } }
+        result.onSuccess { client ->
+            client.onEnd = { _ -> context.mainExecutor.execute { if ((link as? Link.Open)?.client === client) link = Link.Closed(false, context.getString(R.string.error_closed)) } }
+            client.onClipboard = { text -> context.mainExecutor.execute { context.copy(text) } }
+            link = Link.Open(client)
+        }.onFailure { link = Link.Closed(it is PasswordNeeded, if (it is PasswordNeeded) null else if (it is RfbError) context.getString(it.text) else if (it is java.io.EOFException) context.getString(R.string.error_closed) else it.message) }
+    }
+    DisposableEffect(Unit) { onDispose { (link as? Link.Open)?.client?.close() } }
+
+    when (val l = link) {
+        Link.Opening -> Box(Modifier.fillMaxSize(), Alignment.Center) { ContainedLoadingIndicator(Modifier.size(80.dp)) }
+        is Link.Open -> Column(Modifier.fillMaxSize()) {
+            var view by remember(l) { mutableStateOf<DesktopView?>(null) }; var mods by remember { mutableStateOf(false to false) }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                key(l) { AndroidView({ DesktopView(it, l.client).also { v -> v.contentDescription = context.getString(R.string.screen); v.onMods = { c, a -> mods = c to a }; view = v } }, Modifier.fillMaxSize()) { it.desktopScale = prefs.desktopScale; it.trackpad = prefs.trackpad } }
+                if (full) Row(Modifier.align(Alignment.CenterEnd).padding(4.dp)) {
+                    VerticalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.standardFloatingToolbarColors()) {
+                        IconBtn(R.drawable.ic_fullscreen_exit, str(R.string.exit_full)) { onFull(false) }
+                        IconBtn(R.drawable.ic_keyboard, str(R.string.keyboard)) { view?.showKeyboard() }
+                        IconBtn(R.drawable.ic_tune, str(R.string.controls), onClick = onControls)
+                    }
+                }
+            }
+            if (!full || androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0) KeyStrip(view, mods.first, mods.second, desktop = true)
+        }
+        is Link.Closed -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            MorphingShape(MaterialShapes.Cookie6Sided, MaterialTheme.colorScheme.primaryContainer, Modifier.size(144.dp)) { Glyph(R.drawable.ic_desktop_windows, Modifier.size(56.dp), MaterialTheme.colorScheme.onPrimaryContainer) }
+            Text(str(if (alpine) R.string.no_desktop else R.string.connect_screen), style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
+            Text(str(if (alpine) R.string.no_desktop_text else R.string.connect_screen_text), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            if (alpine) {
+                Button(onClick = onInstall, shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight), enabled = machine.network, modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight)) { Text(str(R.string.install_desktop)) }
+                TextButton(onClick = { attempt++ }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.try_again)) }
+            } else {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, Modifier.weight(1f), label = { Text(str(R.string.machine_port)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, shape = MaterialTheme.shapes.large)
+                    OutlinedTextField(password, { password = it }, Modifier.weight(1.4f), label = { Text(str(R.string.password)) }, isError = l.password, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true, shape = MaterialTheme.shapes.large)
+                }
+                val message = if (l.password) str(R.string.password_needed) else l.message
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+                Button(onClick = { attempt++ }, shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight), enabled = machine.network, modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight)) { Text(str(R.string.connect)) }
+            }
+            if (!machine.network) Note(str(R.string.needs_network))
+        }
+    }
+}
+
+/** Everything you can do to a running machine, one tap away from both the terminal and the desktop. */
+@Composable private fun Controls(session: VmSession, machine: Machine, desktop: Boolean, onClose: () -> Unit, onEdit: () -> Unit, onFull: () -> Unit, onSsh: () -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val context = LocalContext.current; val prefs by Settings.prefs.collectAsState(); val awake by Machines.awake.collectAsState()
+    val graceful = machine.source == Source.ALPINE
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(24.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            val tall = Modifier.weight(1f).heightIn(ButtonDefaults.MediumContainerHeight); val shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight)
+            FilledTonalButton(onClick = { onClose(); session.restart() }, shapes = shapes, modifier = tall, contentPadding = PaddingValues(12.dp)) { Glyph(R.drawable.ic_restart_alt); Spacer(Modifier.width(8.dp)); Text(str(R.string.restart), maxLines = 1) }
+            Button(onClick = { onClose(); session.shutDown() }, shapes = shapes, modifier = tall, contentPadding = PaddingValues(12.dp)) { Glyph(R.drawable.ic_power_settings_new); Spacer(Modifier.width(8.dp)); Text(str(if (graceful) R.string.shut_down else R.string.power_off), maxLines = 1) }
+        }
+        if (!graceful) Note(str(R.string.power_off_text))
+        val s = listOf(R.string.keep_awake, R.string.keep_awake_text, R.string.edit_machine, R.string.full_screen, R.string.trackpad, R.string.trackpad_text, R.string.paste, R.string.copy_output, R.string.force_off, R.string.force_off_text).map { str(it) }
+        Rows {
+            toggle(R.drawable.ic_coffee, s[0], s[1], awake) { Machines.setAwake(it) }
+            if (desktop) { toggle(R.drawable.ic_mouse, s[4], s[5], prefs.trackpad) { on -> Settings.update { copy(trackpad = on) } }; action(R.drawable.ic_fullscreen, s[3], onClick = onFull) }
+            else { action(R.drawable.ic_content_paste, s[6]) { context.clipboard()?.let { session.terminal.emulator.paste(it) }; onClose() }; action(R.drawable.ic_content_copy, s[7]) { context.copy(session.terminal.emulator.screen.transcriptText); onClose() } }
+            action(R.drawable.ic_edit, s[2], onClick = onEdit)
+        }
+        if (machine.network) Section(str(R.string.connections)) {
+            val host = remember(machine.lan) { hostAddress(machine.lan) }; val copyLabel = str(R.string.copy); val none = str(R.string.no_ports); val add = str(R.string.add_port); val ssh = str(R.string.ssh_setup); val sshText = str(R.string.ssh_setup_text)
+            val labels = machine.forwards.map { f -> Service.of(f)?.let { str(it.label) } ?: str(R.string.port_pair, f.host, f.guest) }
+            Rows {
+                machine.forwards.forEachIndexed { i, f ->
+                    val address = f.address(host); val web = address.startsWith("http")
+                    action(Service.of(f)?.icon ?: R.drawable.ic_lan, labels[i], address, { Icon(painterResource(if (web) R.drawable.ic_open_in_new else R.drawable.ic_content_copy), copyLabel) }) { if (web) context.browse(address) else context.copy(address) }
+                }
+                if (machine.forwards.isEmpty()) action(R.drawable.ic_add, add, none, onClick = onEdit)
+                if (graceful && machine.forwards.any { it.guest == 22 }) action(R.drawable.ic_lock, ssh, sshText, onClick = onSsh)
+            }
+        }
+        Section(str(if (desktop) R.string.desktop_size else R.string.text_size)) { if (desktop) DesktopSizeChoice() else TextSizeChoice() }
+        if (graceful) Rows { action(R.drawable.ic_stop, s[8], s[9]) { onClose(); session.forceStop() } }
+    }
+}
+
+@Composable fun TextSizeChoice() { val prefs by Settings.prefs.collectAsState(); Choice(listOf(9, 11, 12, 14, 17).map { it to "$it" }, prefs.fontSize) { Settings.update { copy(fontSize = it) } } }
+@Composable fun DesktopSizeChoice() { val prefs by Settings.prefs.collectAsState(); Choice(listOf(125 to str(R.string.small), 175 to str(R.string.medium), 250 to str(R.string.large)), prefs.desktopScale) { Settings.update { copy(desktopScale = it) } } }
