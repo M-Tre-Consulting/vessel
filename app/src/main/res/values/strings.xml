@@ -1,0 +1,260 @@
+<resources>
+    <string name="app_name" translatable="false">Vessel</string>
+    <string name="company" translatable="false">M-Tre Consulting</string>
+    <string name="email" translatable="false">info@mtre-consulting.it</string>
+    <string name="alpine" translatable="false">Alpine</string>
+    <string name="source_alpine" translatable="false">Alpine Linux</string>
+    <string name="source_uefi" translatable="false">UEFI</string>
+    <string name="cap_esc" translatable="false">Esc</string>
+    <string name="cap_tab" translatable="false">Tab</string>
+    <string name="cap_ctrl" translatable="false">Ctrl</string>
+    <string name="cap_alt" translatable="false">Alt</string>
+    <string name="cap_super" translatable="false">Super</string>
+    <string name="cap_left" translatable="false">←</string>
+    <string name="cap_up" translatable="false">↑</string>
+    <string name="cap_down" translatable="false">↓</string>
+    <string name="cap_right" translatable="false">→</string>
+    <string name="cap_slash" translatable="false">/</string>
+    <string name="cap_minus" translatable="false">-</string>
+    <string name="cap_pipe" translatable="false">|</string>
+    <string name="cap_tilde" translatable="false">~</string>
+    <string name="cap_home" translatable="false">Home</string>
+    <string name="cap_end" translatable="false">End</string>
+    <string name="cap_page_up" translatable="false">PgUp</string>
+    <string name="cap_page_down" translatable="false">PgDn</string>
+    <string name="cap_delete" translatable="false">Del</string>
+    <string name="cap_function" translatable="false">F%1$d</string>
+    <string name="service_ssh" translatable="false">SSH</string>
+    <string name="service_vnc" translatable="false">VNC</string>
+    <string name="service_https" translatable="false">HTTPS</string>
+    <string name="copyright_year" translatable="false">© %1$s</string>
+    <string name="port_pair" translatable="false">%1$d → %2$d</string>
+    <string name="controller_text" translatable="false">M-Tre Consulting, Italia\nSimone Rolando – P.IVA 01866720095\nNicolò Perri – P.IVA 01949510091\nEmad Alaa Soliman Mohamed Soliman – P.IVA 01949520090</string>
+    <string name="internet">Internet access</string>
+    <string name="log">Log</string>
+    <string name="log_text">Details of the last start</string>
+    <string name="show_log">Show log</string>
+    <string name="share">Share</string>
+    <string name="error_stopped">The machine stopped before it finished starting.</string>
+    <string name="service_purpose">Keeps the virtual machines you started running</string>
+    <string name="gigabytes">%1$d GB</string>
+    <string name="megabytes">%1$d MB</string>
+    <string name="notification_channel">Running machines</string>
+    <string name="awake_on">The phone stays awake for them</string>
+    <string name="awake_off">They may slow down while the screen is off</string>
+    <string name="keep_awake">Keep awake</string>
+    <string name="allow_sleep">Allow sleep</string>
+    <string name="keep_awake_text">Android won’t pause the machines when the screen is off. Uses more battery.</string>
+    <string name="unpacking">Unpacking</string>
+    <string name="downloading_alpine">Downloading Alpine</string>
+    <string name="error_server">The download server answered with error %1$d.</string>
+    <string name="error_checksum">The download was damaged. Try again.</string>
+    <string name="error_install">Alpine could not be installed.</string>
+    <string name="error_no_vnc">Nothing answers on port %1$d in this machine.</string>
+    <string name="error_not_vnc">That port is not a VNC server.</string>
+    <string name="error_vnc_login">This VNC server uses a login method Vessel does not support.</string>
+    <string name="error_closed">The connection was closed.</string>
+    <string name="error_space">Not enough free space for these files.</string>
+    <string name="error_open">Could not open %1$s.</string>
+    <string name="error_create">Could not create the machine.</string>
+    <string name="error_github">Could not reach GitHub.</string>
+    <string name="shizuku_not_running">Shizuku is not running.</string>
+    <string name="shizuku_declined">Shizuku access was declined.</string>
+    <string name="service_rdp">Remote desktop</string>
+    <string name="service_web">Web</string>
+    <string name="service_dev">Dev server</string>
+    <string name="service_custom">Custom port</string>
+    <string name="remove">Remove %1$s</string>
+    <string name="phone_port">Phone port</string>
+    <string name="machine_port">Machine port</string>
+    <string name="port_taken">Already used</string>
+    <string name="port_range">1024 to 65535</string>
+    <string name="add">Add</string>
+    <string name="lan">Open to the local network</string>
+    <string name="lan_text">Other devices on your Wi-Fi can connect. Protect the machine with a password.</string>
+    <string name="state_off">Off</string>
+    <string name="state_installing">Installing</string>
+    <string name="state_starting">Starting</string>
+    <string name="state_running">Running</string>
+    <string name="state_stopping">Shutting down</string>
+    <string name="state_failed">Could not start</string>
+    <string name="source_kernel">Custom kernel</string>
+    <string name="source_kernel_short">Kernel</string>
+    <string name="source_iso">ISO or image</string>
+    <string name="machines">Machines</string>
+    <string name="machine">Machine</string>
+    <string name="settings">Settings</string>
+    <string name="new_machine">New machine</string>
+    <string name="empty_title">Nothing here yet</string>
+    <string name="empty_text">Create a machine to run Linux or your own system.</string>
+    <string name="start_name">Start %1$s</string>
+    <string name="edit_machine">Edit machine</string>
+    <string name="save">Save</string>
+    <string name="edit_running">Ports change right away. Everything else applies at the next start.</string>
+    <string name="kernel_params">Kernel parameters</string>
+    <string name="close">Close</string>
+    <string name="name">Name</string>
+    <string name="memory">Memory</string>
+    <string name="processor">Processor</string>
+    <string name="one_core">1 core</string>
+    <string name="all_cores">All cores</string>
+    <string name="network">Network</string>
+    <string name="network_text">Through the phone’s connection</string>
+    <string name="ports">Connections</string>
+    <string name="ports_text">Pick what you want to reach from outside the machine.</string>
+    <string name="importing">Importing files</string>
+    <string name="create">Create machine</string>
+    <string name="system">System</string>
+    <string name="alpine_text">A small, fast Linux. Downloads 107 MB once and sets itself up.</string>
+    <string name="uefi_text">Boots 64-bit ARM ISOs and raw disk images through UEFI. Setup runs in a text console, so choose a server or text installer.</string>
+    <string name="kernel_text">Starts an ARM64 kernel image directly.</string>
+    <string name="kernel_file">Kernel</string>
+    <string name="initrd_file">Initial RAM disk (optional)</string>
+    <string name="iso_file">ISO, read-only</string>
+    <string name="disk_file">Disk image</string>
+    <string name="add_media">Add an ISO or disk image</string>
+    <string name="add_another">Add another</string>
+    <string name="new_disk">New disk</string>
+    <string name="disk_text">Only takes the space it actually uses.</string>
+    <string name="none">None</string>
+    <string name="drives">Drives</string>
+    <string name="off">Off</string>
+    <string name="on">On</string>
+    <string name="back">Back</string>
+    <string name="terminal">Terminal</string>
+    <string name="screen">Screen</string>
+    <string name="controls">Controls</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete %1$s?</string>
+    <string name="delete_text">Its disks and everything on them will be erased. This can’t be undone.</string>
+    <string name="cancel">Cancel</string>
+    <string name="installing_alpine">Installing Alpine</string>
+    <string name="installing_text">This takes about ten seconds.</string>
+    <string name="start">Start</string>
+    <string name="exit_full">Exit full screen</string>
+    <string name="full_screen">Full screen</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="key_left">Left arrow</string>
+    <string name="key_up">Up arrow</string>
+    <string name="key_down">Down arrow</string>
+    <string name="key_right">Right arrow</string>
+    <string name="no_desktop">No desktop yet</string>
+    <string name="no_desktop_text">Install the XFCE desktop to use this machine with windows and apps. It needs about 700 MB; you can follow it in the terminal.</string>
+    <string name="connect_screen">Connect to its screen</string>
+    <string name="connect_screen_text">Turn on a VNC server inside the machine, then connect here to see and control its desktop.</string>
+    <string name="install_desktop">Install desktop</string>
+    <string name="try_again">Try again</string>
+    <string name="password">Password</string>
+    <string name="password_needed">The server needs the right password.</string>
+    <string name="connect">Connect</string>
+    <string name="needs_network">Turn on this machine’s network first.</string>
+    <string name="restart">Restart</string>
+    <string name="shut_down">Shut down</string>
+    <string name="power_off">Power off</string>
+    <string name="power_off_text">This cuts the power at once. Shut the system down from inside first to avoid losing data.</string>
+    <string name="force_off">Force off</string>
+    <string name="force_off_text">Only if it no longer responds</string>
+    <string name="trackpad">Trackpad mode</string>
+    <string name="trackpad_text">Drag to move the pointer instead of touching the spot</string>
+    <string name="paste">Paste</string>
+    <string name="copy">Copy</string>
+    <string name="copy_output">Copy all output</string>
+    <string name="connections">Connections</string>
+    <string name="no_ports">SSH, remote desktop, web and more</string>
+    <string name="add_port">Add a connection</string>
+    <string name="ssh_setup">Turn on SSH</string>
+    <string name="ssh_setup_text">Choose a password in the terminal</string>
+    <string name="text_size">Text size</string>
+    <string name="terminal_text_size">Terminal text size</string>
+    <string name="desktop_size">Desktop size</string>
+    <string name="small">Small</string>
+    <string name="medium">Medium</string>
+    <string name="large">Large</string>
+    <string name="palette_tide">Tide</string>
+    <string name="palette_ember">Ember</string>
+    <string name="palette_moss">Moss</string>
+    <string name="palette_iris">Iris</string>
+    <string name="palette_amber">Amber</string>
+    <string name="palette_orchid">Orchid</string>
+    <string name="appearance">Appearance</string>
+    <string name="palette_system">System colours</string>
+    <string name="palette_system_text">Colours follow your wallpaper. Each machine keeps its own.</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="running_machines">Running machines</string>
+    <string name="keep_awake_default">Always keep awake</string>
+    <string name="keep_awake_default_text">Turns on whenever a machine starts</string>
+    <string name="battery">Unrestricted battery use</string>
+    <string name="battery_text">Stops Android from closing machines in the background</string>
+    <string name="battery_ok">Allowed. Android leaves your machines alone.</string>
+    <string name="about">About</string>
+    <string name="guide">Guide</string>
+    <string name="guide_text">Desktop, SSH, ISOs and more</string>
+    <string name="updates">Look for updates</string>
+    <string name="updates_text">Asks GitHub when the app opens</string>
+    <string name="check_now">Check now</string>
+    <string name="checking">Checking…</string>
+    <string name="up_to_date">You have the latest version.</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="version">Version %1$s</string>
+    <string name="legal">Privacy, licence and contacts</string>
+    <string name="copyright_full">© %1$s M-Tre Consulting. All rights reserved.</string>
+    <string name="privacy">Privacy</string>
+    <string name="privacy_1">Vessel collects no personal data. Machines, disks and settings stay on this phone. There are no accounts, ads, statistics or tracking.</string>
+    <string name="privacy_2">The app connects to dl-cdn.alpinelinux.org to download Alpine and, if update checks are on, to GitHub. Both see your IP address; GitHub also sees the app version. What a machine does online is up to you.</string>
+    <string name="privacy_3">Shizuku or ADB is used once, to give Vessel Android’s two virtual machine permissions. Notifications show running machines, and the battery exemption keeps them running.</string>
+    <string name="privacy_4">You can use your rights under the GDPR (EU Regulation 2016/679) by writing to info@mtre-consulting.it. We hold none of your data, so deleting a machine or the app erases everything.</string>
+    <string name="privacy_date">Updated on 26 December 2026</string>
+    <string name="controller">Data controller</string>
+    <string name="license">Licence</string>
+    <string name="license_text">Vessel is free for noncommercial use under the PolyForm Noncommercial License 1.0.0. Commercial use needs written permission from M-Tre Consulting.</string>
+    <string name="third_party">Includes the Termux terminal emulator, AndroidX, Material Symbols and HiddenApiBypass (Apache 2.0), Shizuku API and MaterialKolor (MIT), and the Google Sans Flex and JetBrains Mono fonts (OFL 1.1). Vessel is not affiliated with Google, Alpine Linux, Shizuku or Microsoft.</string>
+    <string name="contacts">Contacts</string>
+    <string name="setup_welcome">Real machines, on your phone</string>
+    <string name="setup_welcome_text">Vessel runs complete systems at full speed, next to Android. No root needed.</string>
+    <string name="by_company">by M-Tre Consulting</string>
+    <string name="setup_systems">Bring any system</string>
+    <string name="setup_systems_text">Alpine Linux is ready in a minute. You can also start from an ARM64 ISO, a disk image or your own kernel.</string>
+    <string name="setup_control">Everything within reach</string>
+    <string name="setup_control_text">Switch between terminal and screen at the top. The controls button has power, full screen, paste and more.</string>
+    <string name="setup_connect">Connect from anywhere</string>
+    <string name="setup_connect_text">Add SSH, remote desktop or web in one tap. Keep it on this phone or open it to your Wi-Fi.</string>
+    <string name="setup_permission">One permission</string>
+    <string name="setup_permission_text">Android keeps its virtualization behind a permission that only Shizuku or a computer can give. You do this once.</string>
+    <string name="setup_awake">Keep them running</string>
+    <string name="setup_awake_text">Android likes to close things in the background. These two make it leave your machines alone.</string>
+    <string name="notifications">Notifications</string>
+    <string name="notifications_text">See what is running and keep it awake</string>
+    <string name="shizuku_ready">Shizuku is ready. The app restarts once when you allow it.</string>
+    <string name="shizuku_stopped">Shizuku is installed but not running. Start it, then come back.</string>
+    <string name="shizuku_missing">Shizuku is a free app that grants permissions without root.</string>
+    <string name="allow_shizuku">Allow with Shizuku</string>
+    <string name="start_shizuku">Open Shizuku</string>
+    <string name="get_shizuku">Get Shizuku</string>
+    <string name="use_computer">Use a computer instead</string>
+    <string name="get_started">Get started</string>
+    <string name="next">Next</string>
+    <string name="finish">Finish</string>
+    <string name="step_of">Step %1$d of %2$d</string>
+    <string name="guide_first">Your first machine</string>
+    <string name="guide_first_text">Tap + on the home screen, keep Alpine selected and tap Create machine. Start it and Vessel downloads and installs everything. You are logged in as root.</string>
+    <string name="guide_desktop">Use a desktop</string>
+    <string name="guide_desktop_text">In an Alpine machine, open Screen and tap Install desktop. Other systems need a VNC server: turn it on inside the machine, then connect from Screen.</string>
+    <string name="guide_ssh">Connect with SSH</string>
+    <string name="guide_ssh_text">Open Controls and tap Turn on SSH, then choose a password. Controls also shows the exact command to use, and a tap copies it.</string>
+    <string name="guide_ports">Reach it from other devices</string>
+    <string name="guide_ports_text">Edit the machine, add a connection and turn on Open to the local network. Anyone on the same Wi-Fi can then try to connect, so use strong passwords and turn it off on public networks.</string>
+    <string name="guide_iso">Install from an ISO</string>
+    <string name="guide_iso_text">Create a machine, choose ISO or image and add an ARM64 (aarch64) ISO. Installers appear in the terminal, so pick a server or text edition. x86 systems cannot run.</string>
+    <string name="guide_windows">What about Windows?</string>
+    <string name="guide_windows_text">Not yet. Windows needs a display while it installs, and Android does not let apps have one for their machines.</string>
+    <string name="guide_gestures">Touch on the desktop</string>
+    <string name="guide_gestures_text">Tap to click and drag to select or move. Tap with two fingers for a right click. Slide two fingers to scroll, pinch to zoom. In trackpad mode, hold and then drag to move things.</string>
+    <string name="guide_awake">Keep machines running</string>
+    <string name="guide_awake_text">Tap the cup on the home screen, in Controls or in the notification to keep the phone awake. Also allow unrestricted battery use in Settings. Swiping Vessel away from recent apps can still stop it on some phones.</string>
+    <plurals name="machines_running">
+        <item quantity="one">%d machine is running</item>
+        <item quantity="other">%d machines are running</item>
+    </plurals>
+</resources>
