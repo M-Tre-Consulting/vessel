@@ -20,6 +20,12 @@ data class Prefs(
     val onboarded: Boolean = false,
     /** Where the setup wizard was, because granting the permission restarts the app. */
     val setupStep: Int = 0,
+    /** Play what a desktop plays. */
+    val sound: Boolean = true,
+    /** The machine that was started last, for the Quick Settings tile. */
+    val last: String = "",
+    /** Android's count of phone starts, when machines last started by themselves. */
+    val boot: Int = 0,
 )
 
 object Settings {
@@ -33,12 +39,13 @@ object Settings {
         state.value = Prefs(
             store.getString("palette", d.palette)!!, store.getInt("dark", d.dark), store.getBoolean("keepAwake", d.keepAwake), store.getInt("fontSize", d.fontSize),
             store.getInt("desktopScale", d.desktopScale), store.getBoolean("trackpad", d.trackpad), store.getBoolean("updates", d.updates), store.getBoolean("onboarded", d.onboarded), store.getInt("setupStep", d.setupStep),
+            store.getBoolean("sound", d.sound), store.getString("last", d.last)!!, store.getInt("boot", d.boot),
         )
     }
     fun update(change: Prefs.() -> Prefs) {
         val p = state.value.change(); state.value = p
         store.edit().putString("palette", p.palette).putInt("dark", p.dark).putBoolean("keepAwake", p.keepAwake).putInt("fontSize", p.fontSize)
-            .putInt("desktopScale", p.desktopScale).putBoolean("updates", p.updates).putBoolean("onboarded", p.onboarded).putBoolean("trackpad", p.trackpad)
+            .putInt("desktopScale", p.desktopScale).putBoolean("updates", p.updates).putBoolean("onboarded", p.onboarded).putBoolean("trackpad", p.trackpad).putBoolean("sound", p.sound).putString("last", p.last).putInt("boot", p.boot)
             // The app may be killed right after a change, when the VM permission is granted.
             .putInt("setupStep", p.setupStep).commit()
     }

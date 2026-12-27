@@ -54,22 +54,21 @@ enum class Distro(val label: Int, private val base: String, private val file: St
         return Connection(http)
     }
 
-    /** A CD labelled "cidata", where cloud-init looks for its settings. */
-    fun seed(host: String, now: Long): ByteArray = isoImage("cidata", mapOf("meta-data" to "instance-id: vessel\nlocal-hostname: $host\n", "user-data" to userData(now)))
+    /** A CD labelled "cidata", where cloud-init looks for its settings at every start. [tools] is what [Tools.archive] made. */
+    fun seed(host: String, now: Long, tools: ByteArray): ByteArray =
+        isoImage("cidata", mapOf("meta-data" to "instance-id: vessel\nlocal-hostname: $host\n".toByteArray(), "user-data" to userData(now).toByteArray(), "tools.tgz" to tools))
 
     private fun userData(now: Long) = buildString {
         append("#cloud-config\n")
         // The machine has no clock. Close enough is fine for the first downloads, then the system's time service takes over.
         append("bootcmd:\n  - [sh, -c, '[ \$(date +%s) -ge $now ] || date -s @$now']\n")
+        // Unlike the rest, these commands run at every start. That keeps our programs up to date.
+        append("  - [sh, -c, '$TOOLS']\n")
         append("users:\n  - name: user\n    groups: [$admins, video, render, audio]\n    sudo: 'ALL=(ALL) NOPASSWD:ALL'\n    shell: /bin/bash\n    lock_passwd: true\n")
         append("package_update: false\npackage_upgrade: false\nwrite_files:\n")
         fun file(path: String, text: String, mode: String = "0644") { append("  - path: $path\n    permissions: '$mode'\n    content: |\n"); text.trimIndent().lines().forEach { append(if (it.isEmpty()) "\n" else "      $it\n") } }
         file("/etc/systemd/system/serial-getty@ttyS0.service.d/vessel.conf", LOGIN)
         file("/etc/profile.d/vessel.sh", PROFILE)
-        file("/usr/local/bin/vessel-ssh", SSH, "0755")
-        file("/usr/local/bin/vessel-desktop", if (this@Distro == FEDORA) DESKTOP.replace("@INSTALL@", DNF) else DESKTOP.replace("@INSTALL@", APT), "0755")
-        file("/usr/local/bin/vessel-session", SESSION, "0755")
-        file("/etc/systemd/system/vessel-desktop.service", SERVICE)
         append("runcmd:\n")
         append("  - [sh, -c, 'mkdir -p ${Share.MOUNT}; echo \"${Share.TAG} ${Share.MOUNT} virtiofs ro,nofail 0 0\" >> /etc/fstab; systemctl daemon-reload; mount ${Share.MOUNT} || true']\n")
         append("  - [sh, -c, 'systemctl enable serial-getty@ttyS0; systemctl restart serial-getty@ttyS0']\n")
@@ -96,59 +95,14 @@ enum class Distro(val label: Int, private val base: String, private val file: St
                 vessel_size
             fi
         """
-        const val SSH = """
-            #!/bin/sh
-            # Turns on SSH for this user, protected by a password you choose.
-            set -e
-            echo "Choose a password for SSH:"
-            sudo passwd "${'$'}(id -un)"
-            echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/00-vessel.conf >/dev/null
-            sudo systemctl enable ssh 2>/dev/null || sudo systemctl enable sshd
-            sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd
-            echo "SSH is on. Log in as ${'$'}(id -un)."
-        """
-        const val APT = "sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tigervnc-standalone-server xfce4 xfce4-terminal socat dbus-x11 x11-xserver-utils fonts-dejavu-core adwaita-icon-theme mesa-vulkan-drivers"
-        const val DNF = "sudo dnf install -y --setopt=install_weak_deps=False tigervnc-server-minimal xfce4-session xfce4-panel xfce4-settings xfce4-terminal xfdesktop xfwm4 Thunar socat dbus-x11 dejavu-sans-fonts dejavu-sans-mono-fonts adwaita-icon-theme mesa-vulkan-drivers"
-        const val DESKTOP = """
-            #!/bin/sh
-            # Installs the XFCE desktop and shows it in Vessel's Screen tab.
-            set -e
-            @INSTALL@
-            sudo systemctl enable vessel-desktop
-            sudo systemctl restart vessel-desktop
-            echo "The desktop is ready. Open the Screen tab."
-        """
-        /** XFCE quits if it starts before the display is ready, so wait for it. After a log out, start again. */
-        const val SESSION = """
-            #!/bin/sh
-            export DISPLAY=:1 XDG_RUNTIME_DIR=/run/vessel XDG_SESSION_TYPE=x11
-            cd
-            Xvnc :1 -rfbunixpath /run/vessel/vnc -rfbport -1 -SecurityTypes None -geometry 800x1200 -AcceptSetDesktopSize &
-            server=${'$'}!
-            until [ -S /tmp/.X11-unix/X1 ] && [ -S /run/vessel/vnc ]; do kill -0 ${'$'}server || exit 1; sleep 0.2; done
-            socat VSOCK-LISTEN:5900,fork,reuseaddr UNIX-CONNECT:/run/vessel/vnc &
-            while kill -0 ${'$'}server; do dbus-run-session -- startxfce4; sleep 1; done
-        """
-        const val SERVICE = """
-            [Unit]
-            Description=XFCE desktop for Vessel
-            After=network.target
-            [Service]
-            User=user
-            RuntimeDirectory=vessel
-            RuntimeDirectoryMode=0700
-            ExecStart=/usr/local/bin/vessel-session
-            Restart=on-failure
-            RestartSec=2
-            [Install]
-            WantedBy=multi-user.target
-        """
+        const val TOOLS = "mkdir -p /run/vessel-cd; mount -o ro /dev/disk/by-label/cidata /run/vessel-cd; tar -xzf /run/vessel-cd/tools.tgz -C /; umount /run/vessel-cd; " +
+            "command -v restorecon && restorecon -R /usr/local/bin /etc/systemd/system; systemctl daemon-reload; systemctl enable vesseld; systemctl start --no-block vesseld"
     }
 }
 
 /** A minimal ISO 9660 image with [files] in its root. Linux shows the names in lower case. */
-internal fun isoImage(label: String, files: Map<String, String>): ByteArray {
-    val sector = 2048; val data = files.map { (name, text) -> "${name.uppercase()}.;1" to text.toByteArray() }.sortedBy { it.first }
+internal fun isoImage(label: String, files: Map<String, ByteArray>): ByteArray {
+    val sector = 2048; val data = files.map { (name, bytes) -> "${name.uppercase()}${if ('.' in name) "" else "."};1" to bytes }.sortedBy { it.first }
     val rootAt = 20; var next = rootAt + 1
     val placed = data.map { (name, bytes) -> Triple(name, bytes, next).also { next += maxOf(1, (bytes.size + sector - 1) / sector) } }
     val image = ByteBuffer.allocate(next * sector)

@@ -23,12 +23,13 @@ class VmService : Service() {
             .setContentTitle(resources.getQuantityString(R.plurals.machines_running, count, count))
             .setContentText(getString(if (awake) R.string.awake_on else R.string.awake_off)).setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(null, getString(if (awake) R.string.allow_sleep else R.string.keep_awake), toggle).build()).build())
-        if (Machines.active == 0) stopSelf()
+        // Only after startForeground: Android ends the app if a service stops before it.
+        if (Machines.active == 0) stopSelf(startId)
         return START_NOT_STICKY
     }
     companion object {
         private const val CHANNEL = "running"; private const val TOGGLE = "toggle-awake"
+        /** Shows the current state, and ends the service once no machine is active. */
         fun refresh(context: Context) { runCatching { context.startForegroundService(Intent(context, VmService::class.java)) } }
-        fun stop(context: Context) { context.stopService(Intent(context, VmService::class.java)) }
     }
 }

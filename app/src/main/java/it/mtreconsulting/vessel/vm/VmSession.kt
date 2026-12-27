@@ -8,7 +8,11 @@ import android.system.virtualmachine.VirtualMachineCustomImageConfig
 import android.system.virtualmachine.VirtualMachineCustomImageConfig.Disk
 import android.system.virtualmachine.VirtualMachineCustomImageConfig.GpuConfig
 import android.system.virtualmachine.VirtualMachineManager
+import android.os.ParcelFileDescriptor
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import it.mtreconsulting.vessel.R
@@ -33,7 +37,19 @@ class VmSession(private val context: Context, private val store: MachineStore, p
     @Volatile private var vm: VirtualMachine? = null
     @Volatile private var stopRequested = false
     @Volatile private var restart = false
-    private val forwarder = PortForwarder()
+    private val forwarder = PortForwarder { address() }
+    private val usageState = MutableStateFlow<Usage?>(null)
+    /** Null until Vessel's helper answers. It only changes while someone calls [watch]. */
+    val usage = usageState.asStateFlow()
+    private val shellState = MutableStateFlow(emptyList<Shell>())
+    /** Terminals next to the console. */
+    val shells = shellState.asStateFlow()
+    private val selectedState = MutableStateFlow<Shell?>(null)
+    /** The terminal on screen, or null for the console. */
+    val selected = selectedState.asStateFlow()
+    private val problemState = MutableStateFlow<String?>(null)
+    /** Why the last [work] did not succeed. */
+    val problem = problemState.asStateFlow()
     private val log = VmLog(context, logFile)
     val logFile get() = store.file(id, "log.txt")
 
@@ -46,12 +62,27 @@ class VmSession(private val context: Context, private val store: MachineStore, p
         }
     }
 
+    fun work(step: Int, block: ((Float) -> Unit) -> Unit, onEnd: () -> Unit) {
+        val title = context.getString(step)
+        stopRequested = false; problemState.value = null; phaseState.value = Phase.Preparing(title, null)
+        thread(name = "work-$id") {
+            var shown = -1
+            try { block { p -> if (stopRequested) throw Cancelled(); val now = (p * 200).toInt(); if (now != shown) { shown = now; phaseState.value = Phase.Preparing(title, p) } } }
+            catch (e: Throwable) { if (!stopRequested) { Log.e(TAG, "Work failed", e); problemState.value = if (e is MachineStore.NoSpace) context.getString(R.string.error_space) else e.message ?: e.javaClass.simpleName } }
+            phaseState.value = Phase.Stopped; onEnd()
+        }
+    }
+    fun clearProblem() { problemState.value = null }
+    private class Cancelled : IOException()
+    /** Stops downloads and copies too, at their next step. */
+    private fun report(step: String, progress: Float?) { if (stopRequested) throw Cancelled(); phaseState.value = Phase.Preparing(step, progress) }
+
     private fun cycle() {
         log.begin(store.get(id)!!)
         try {
             val machine = store.get(id)!!; val alpineLinux = machine.source == Source.ALPINE
             if (machine.distro != null && !machine.installed) install(machine, machine.distro)
-            if (alpineLinux && !alpine.ready) synchronized(LOCK) { alpine.prepare { step, p -> phaseState.value = Phase.Preparing(step, p) } }
+            if (alpineLinux && !alpine.ready) synchronized(LOCK) { alpine.prepare(::report) }
             if (alpineLinux && !store.get(id)!!.installed && !stopRequested) {
                 phaseState.value = Phase.Installing
                 val tail = run(install = true)
@@ -71,7 +102,7 @@ class VmSession(private val context: Context, private val store: MachineStore, p
     /** Downloads the distribution's image and makes it the machine's disk. */
     private fun install(machine: Machine, distro: Distro) {
         val drive = machine.drives.first { !it.readOnly }
-        distro.install(context, store.file(id, drive.file), drive.sizeGib.toLong() shl 30, { stopRequested }) { step, p -> if (!stopRequested) phaseState.value = Phase.Preparing(step, p) }
+        distro.install(context, store.file(id, drive.file), drive.sizeGib.toLong() shl 30, { stopRequested }, ::report)
         if (!stopRequested) store.save(store.get(id)!!.copy(installed = true))
     }
 
@@ -87,6 +118,44 @@ class VmSession(private val context: Context, private val store: MachineStore, p
     }
     fun restart() { restart = true; shutDown() }
     fun applyForwards() { if (vm != null) store.get(id)?.let { m -> thread { forwarder.update(if (m.network) m.forwards else emptyList(), m.lan) } } }
+
+    /** Asks Vessel's helper in the machine. Throws if it is not there. */
+    private fun ask(request: String): ParcelFileDescriptor {
+        val socket = (vm ?: throw IOException(context.getString(R.string.state_off))).connectVsock(HELPER_PORT)
+        try { FileOutputStream(socket.fileDescriptor).write("$request\n".toByteArray()) } catch (e: IOException) { socket.close(); throw e }
+        return socket
+    }
+    private fun measure(): Usage? = runCatching { ask("stats").use { s -> FileInputStream(s.fileDescriptor).bufferedReader().readLine() } }.getOrNull()?.let { Usage.parse(it, usageState.value) }
+    /** The machine's address on the phone's own network. It can change only when the machine starts again. */
+    private fun address(): String? = if (store.get(id)?.managed != true) null else usageState.value?.address ?: measure()?.address
+    /** Keeps [usage] up to date until it is cancelled. */
+    suspend fun watch() = withContext(Dispatchers.IO) { while (true) { if (vm != null && store.get(id)?.managed == true) { val now = measure(); if (vm != null) usageState.value = now }; delay(2000) } }
+
+    @Synchronized fun openShell(command: String? = null, onOutput: (String) -> Unit = {}) {
+        val number = generateSequence(2) { it + 1 }.first { n -> shellState.value.none { it.number == n } }
+        val shell = Shell(number, command, ::ask, onOutput, ::ended)
+        shellState.value += shell; selectedState.value = shell; shell.start()
+    }
+    @Synchronized private fun ended(shell: Shell) { shellState.value -= shell; if (selectedState.value === shell) selectedState.value = shellState.value.lastOrNull() }
+    fun select(shell: Shell?) { selectedState.value = shell }
+    /** Runs [command] where the user can see it. With our helper it gets a terminal of its own, so it cannot end up in another program. */
+    fun show(command: String) { if (usageState.value != null) openShell(keep(command)) else { selectedState.value = null; send("$command\n") } }
+    /** Leaves the result on screen instead of closing the terminal. */
+    private fun keep(command: String) = "$command; exec \"\$SHELL\" -l"
+
+    /** Runs a preset's setup in a terminal of its own as soon as the machine can. Tries again at the next start if it did not get to the end. */
+    private fun prepare(current: VirtualMachine, preset: Preset) = thread(name = "setup-$id") {
+        while (vm === current && measure() == null) Thread.sleep(2000)
+        if (vm !== current) return@thread
+        var tail = ""
+        openShell(keep("vessel-setup ${preset.command}")) { text ->
+            tail = (tail + text).takeLast(4096)
+            if (SETUP_DONE in tail) { tail = ""; store.get(id)?.takeIf { it.preset != null }?.let { store.save(it.copy(preset = null)) } }
+        }
+    }
+
+    /** Plays the desktop's sound, or returns null if the machine has none. */
+    fun openSound(): Sound? = runCatching { Sound(ask("audio")) }.getOrNull()
 
     /** Opens the desktop our Alpine offers over vsock. Throws if there is none. */
     fun openScreen(): RfbClient {
@@ -108,7 +177,7 @@ class VmSession(private val context: Context, private val store: MachineStore, p
         val image = VirtualMachineCustomImageConfig.Builder().setName(id)
         when (machine.source) {
             Source.ALPINE -> {
-                image.setKernelPath(alpine.kernel.path).setInitrdPath((if (install) alpine.installerInitrd else alpine.initrd).path)
+                image.setKernelPath(alpine.kernel.path).setInitrdPath((if (install) alpine.installerInitrd else alpine.startInitrd).path)
                 val params = if (install) Alpine.INSTALL_PARAMS else "${Alpine.RUN_PARAMS} vessel.time=${System.currentTimeMillis() / 1000}"
                 params.split(" ").forEach { image.addParam(it) }
             }
@@ -119,6 +188,7 @@ class VmSession(private val context: Context, private val store: MachineStore, p
                 machine.kernelParams.split(" ").filter { it.isNotBlank() }.forEach { image.addParam(it) }
             }
         }
+        store.grow(machine)
         if (install) image.addDisk(Disk.RODisk(alpine.iso.path))
         val drives = if (machine.source == Source.UEFI) Boot.order(machine.drives) { store.file(id, it.file) } else machine.drives
         if (machine.source == Source.UEFI) drives.firstOrNull()?.let { first ->
@@ -127,7 +197,7 @@ class VmSession(private val context: Context, private val store: MachineStore, p
         }
         val disks = drives.map { val path = store.file(id, it.file).path; if (it.readOnly) Disk.RODisk(path) else Disk.RWDisk(path) }
         // Second place, where U-Boot does not look for systems.
-        val seed = machine.distro?.let { distro -> store.file(id, "seed.iso").also { it.writeBytes(distro.seed("vessel", System.currentTimeMillis() / 1000)) }.let { Disk.RODisk(it.path) } }
+        val seed = machine.distro?.let { distro -> store.file(id, "seed.iso").also { it.writeBytes(distro.seed("vessel", System.currentTimeMillis() / 1000, Tools.archive(Tools.reader(context)))) }.let { Disk.RODisk(it.path) } }
         (disks.take(1) + listOfNotNull(seed) + disks.drop(1)).forEach { image.addDisk(it) }
         if (machine.share != Share.NONE && !install) if (Share.allowed) runCatching { machine.share.attach(image) }.onFailure { log.add("phone storage is not available: $it") } else log.add("phone storage is not shared: Vessel may not access all files")
         image.useNetwork(machine.network && !install)
@@ -160,6 +230,7 @@ class VmSession(private val context: Context, private val store: MachineStore, p
             current.run()
             input = current.consoleInput
             if (!install) applyForwards()
+            if (!install && machine.preset != null) prepare(current, machine.preset)
             // Only our own Alpine image reports when it is ready.
             if (machine.source != Source.ALPINE) phaseState.value = Phase.Running
             thread { runCatching { current.logOutput.bufferedReader().forEachLine { log.add("vm: $it") } } }
@@ -178,7 +249,7 @@ class VmSession(private val context: Context, private val store: MachineStore, p
             if (install) check(stopped.await(3, TimeUnit.MINUTES)) { context.getString(R.string.error_install) } else stopped.await()
             reader.join(1000)
         } finally {
-            forwarder.close(); input = null; vm = null
+            forwarder.close(); input = null; vm = null; usageState.value = null; shellState.value.forEach { it.close() }
             runCatching { current.close() }; runCatching { manager.delete(id) }
         }
         val reason = log.finish(tail.toString())
@@ -191,6 +262,8 @@ class VmSession(private val context: Context, private val store: MachineStore, p
 
     private companion object {
         const val TAG = "VesselVm"
+        const val HELPER_PORT = 7000L
+        const val SETUP_DONE = "@@VESSEL-SETUP-DONE@@"
         /** U-Boot from the phone's own virtualization module. It implements UEFI, so it can start ARM64 ISOs. */
         const val UEFI_FIRMWARE = "/apex/com.android.virt/etc/u-boot.bin"
         val LOCK = Any()

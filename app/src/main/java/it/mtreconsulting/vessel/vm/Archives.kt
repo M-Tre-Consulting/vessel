@@ -14,8 +14,9 @@ class TarGz {
     private val out = ByteArrayOutputStream()
     private val dirs = mutableSetOf<String>()
 
-    fun file(path: String, content: String, mode: Int = 0b110_100_100) = apply {
-        parents(path); val b = content.toByteArray(); header(path, mode, b.size, '0', ""); out.write(b); pad(b.size)
+    fun file(path: String, content: String, mode: Int = 0b110_100_100) = file(path, content.toByteArray(), mode)
+    fun file(path: String, b: ByteArray, mode: Int) = apply {
+        parents(path); header(path, mode, b.size, '0', ""); out.write(b); pad(b.size)
     }
     fun link(path: String, target: String) = apply { parents(path); header(path, 0b111_111_111, 0, '2', target) }
 
@@ -40,16 +41,24 @@ class TarGz {
     }
 }
 
-/** A one-file "newc" cpio. The kernel unpacks archives appended to an initramfs in order. */
-fun cpio(name: String, data: ByteArray): ByteArray {
-    val out = ByteArrayOutputStream()
-    fun pad() { while (out.size() % 4 != 0) out.write(0) }
-    fun entry(n: String, d: ByteArray, mode: Int) {
-        val fields = listOf(1, mode, 0, 0, 1, 0, d.size, 0, 0, 0, 0, n.length + 1, 0)
+/** Builds a "newc" cpio. The kernel unpacks archives appended to an initramfs in order. */
+class Cpio {
+    private val out = ByteArrayOutputStream()
+    private val dirs = mutableSetOf<String>()
+    private var inode = 1
+
+    fun file(path: String, data: ByteArray, mode: Int = 0b110_100_100) = apply {
+        var i = path.indexOf('/')
+        while (i > 0) { val d = path.substring(0, i); if (dirs.add(d)) entry(d, ByteArray(0), 0x4000 or 0b111_101_101); i = path.indexOf('/', i + 1) }
+        entry(path, data, 0x8000 or mode)
+    }
+    fun build(): ByteArray { entry("TRAILER!!!", ByteArray(0), 0); return out.toByteArray() }
+
+    private fun pad() { while (out.size() % 4 != 0) out.write(0) }
+    private fun entry(n: String, d: ByteArray, mode: Int) {
+        val fields = listOf(inode++, mode, 0, 0, 1, 0, d.size, 0, 0, 0, 0, n.length + 1, 0)
         out.write(("070701" + fields.joinToString("") { "%08x".format(it) } + n).toByteArray()); out.write(0); pad(); out.write(d); pad()
     }
-    entry(name, data, 0x81a4); entry("TRAILER!!!", ByteArray(0), 0)
-    return out.toByteArray()
 }
 
 /** Minimal ISO 9660 reader: finds a file in a top-level directory by name prefix. */

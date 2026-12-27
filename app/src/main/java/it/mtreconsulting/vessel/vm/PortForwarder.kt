@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** AVF has no port forwarding of its own, so this relays phone ports to the guest. */
-class PortForwarder : AutoCloseable {
+class PortForwarder(private val address: () -> String?) : AutoCloseable {
     private val servers = mutableMapOf<Int, ServerSocket>()
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
     private var current = emptyList<Forward>()
@@ -34,7 +34,7 @@ class PortForwarder : AutoCloseable {
         while (!server.isClosed) {
             val client = runCatching { server.accept() }.getOrNull() ?: return
             thread {
-                val guest = connect(port)
+                val guest = connect(port, address())
                 if (guest == null) client.close() else { clients += client; clients += guest; pump(client, guest); pump(guest, client) }
             }
         }
@@ -52,8 +52,9 @@ class PortForwarder : AutoCloseable {
     companion object {
         private const val TAG = "VesselNet"
 
-        /** The guest's address is assigned by the phone and never reported to us, so look for the port on the VM network. */
-        fun connect(port: Int): Socket? {
+        /** The guest's address is assigned by the phone. Without our helper in the machine nobody tells us, so look for the port on the VM network. */
+        fun connect(port: Int, address: String? = null): Socket? {
+            if (address != null) return runCatching { Socket().apply { connect(InetSocketAddress(address, port), 4000) } }.getOrNull()
             val hosts = NetworkInterface.getNetworkInterfaces().toList().filter { it.name.startsWith("avf") || it.name.startsWith("vmtap") }
                 .flatMap { it.interfaceAddresses }.filter { it.address.address.size == 4 && it.networkPrefixLength >= 24 }
                 .flatMap { a -> (1..254).map { n -> a.address.address.clone().also { it[3] = n.toByte() } }.filter { !it.contentEquals(a.address.address) } }

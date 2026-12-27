@@ -5,6 +5,9 @@ import it.mtreconsulting.vessel.vm.Distro
 import it.mtreconsulting.vessel.vm.Drive
 import it.mtreconsulting.vessel.vm.Fat
 import it.mtreconsulting.vessel.vm.Qcow2
+import it.mtreconsulting.vessel.vm.Alpine
+import it.mtreconsulting.vessel.vm.Cpio
+import it.mtreconsulting.vessel.vm.Tools
 import it.mtreconsulting.vessel.vm.isoImage
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -70,18 +73,24 @@ class DiskTest {
         assertEquals(hash, Distro.FEDORA.checksum("# Fedora-Cloud-Base-Generic-45-1.4.aarch64.qcow2: 5 bytes\nSHA256 (Fedora-Cloud-Base-Generic-45-1.4.aarch64.qcow2) = $hash"))
         assertNull(Distro.DEBIAN.checksum("$hash  debian-13-generic-arm64.qcow2.old"))
     }
-    @Test fun isoHasItsLabel() = assertEquals("cidata", String(isoImage("cidata", mapOf("a" to "b")), 16 * 2048 + 40, 32).trim())
+    @Test fun isoHasItsLabel() = assertEquals("cidata", String(isoImage("cidata", mapOf("a" to "b".toByteArray())), 16 * 2048 + 40, 32).trim())
 
     /** For the PC test bench: VESSEL_BENCH names a folder with images to convert, repair or write seeds for. */
     @Test fun bench() {
         val dir = System.getenv("VESSEL_BENCH")?.let(::File); assumeTrue(dir != null)
+        File(dir, "tools.cpio").writeBytes(Tools.initramfs(::tool)); File(dir, "installer.cpio").writeBytes(Cpio().file("vessel.apkovl.tar.gz", Alpine.overlay()).build())
+        File(dir, "params").writeText("${Alpine.INSTALL_PARAMS}\n${Alpine.RUN_PARAMS}\n")
         Distro.entries.forEach { d ->
-            File(dir, "${d.name.lowercase()}-seed.iso").writeBytes(d.seed("vessel", System.currentTimeMillis() / 1000))
+            File(dir, "${d.name.lowercase()}-seed.iso").writeBytes(d.seed("vessel", System.currentTimeMillis() / 1000, Tools.archive(::tool)))
             val image = File(dir, "${d.name.lowercase()}.qcow2"); val raw = File(dir, "${d.name.lowercase()}.raw")
             if (image.exists() && !raw.exists()) Qcow2.toRaw(image, raw, 8L shl 30)
             if (raw.exists()) assertTrue(d.name, Boot.startable(disk, raw))
         }
         File(dir, "repair.raw").takeIf { it.exists() }?.let { assertTrue(Boot.repair(it)) }
     }
+    /** The helper itself is only in the finished app, so the bench says where it is. */
+    private fun tool(name: String) = if (name == "vesseld") System.getenv("VESSEL_HELPER")?.let { File(it).readBytes() } ?: byteArrayOf(1) else File("src/main/assets/guest/$name").readBytes()
+    @Test fun toolsAreComplete() { assertTrue(Tools.archive(::tool).isNotEmpty()); assertTrue(Tools.initramfs(::tool).isNotEmpty()) }
+
     private companion object { val CONTENT = ByteArray(70_001) { (it * 31).toByte() } }
 }

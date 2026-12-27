@@ -1,11 +1,15 @@
 package it.mtreconsulting.vessel.vm
 
 import android.content.Context
+import android.net.Uri
 import android.os.PowerManager
+import android.provider.DocumentsContract
+import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /** Process-wide owner of the store, the sessions and the wake lock. */
@@ -28,10 +32,24 @@ object Machines {
     val active get() = sessions.values.count { it.phase.value.active }
     fun session(id: String): VmSession = sessions.getOrPut(id) { VmSession(app, store, alpine, id) }
 
-    fun start(id: String) {
+    /** [byUser] is false when machines start with the phone. */
+    fun start(id: String, byUser: Boolean = true) { if (byUser) Settings.update { copy(last = id) }; keepRunning(id) { session, onEnd -> session.start(onEnd) } }
+
+    /** Work on the files of a machine that is off. It can be cancelled like a start, and the service keeps it going in the background. */
+    private fun work(id: String, step: Int, block: ((Float) -> Unit) -> Unit) = keepRunning(id) { session, onEnd -> session.work(step, block, onEnd) }
+    fun takeSnapshot(id: String) = work(id, R.string.saving_snapshot) { store.takeSnapshot(id, it) }
+    fun restoreSnapshot(id: String, snapshot: Long) = work(id, R.string.restoring_snapshot) { store.restoreSnapshot(id, snapshot, it) }
+    fun duplicate(id: String, name: String) = work(id, R.string.duplicating) { store.duplicate(id, name, it) }
+    fun export(id: String, to: Uri) = work(id, R.string.exporting) { progress ->
+        try { (app.contentResolver.openOutputStream(to, "wt") ?: throw IOException(to.path)).use { store.export(id, it, progress) } }
+        // Half a backup is worse than none.
+        catch (e: Throwable) { runCatching { DocumentsContract.deleteDocument(app.contentResolver, to) }; throw e }
+    }
+
+    @Synchronized private fun keepRunning(id: String, run: (VmSession, () -> Unit) -> Unit) {
         val session = session(id); if (session.phase.value.active) return
         val first = active == 0
-        session.start(onEnd = { runningState.value = active; if (active == 0) { setAwake(false); VmService.stop(app) } else VmService.refresh(app) })
+        run(session) { runningState.value = active; if (active == 0) setAwake(false); VmService.refresh(app) }
         runningState.value = active
         if (first) setAwake(Settings.prefs.value.keepAwake)
         VmService.refresh(app)

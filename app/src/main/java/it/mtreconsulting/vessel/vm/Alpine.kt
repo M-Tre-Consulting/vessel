@@ -14,7 +14,9 @@ class Alpine(private val context: Context, private val dir: File) {
     val kernel get() = File(dir, "kernel-$VERSION")
     val initrd get() = File(dir, "initrd-$VERSION")
     val installerInitrd get() = File(dir, "installer-$VERSION-$OVERLAY")
-    val ready get() = iso.exists() && kernel.exists() && initrd.exists() && installerInitrd.exists()
+    /** [initrd] with our tools. Made again whenever the app was updated. */
+    val startInitrd get() = File(dir, "start-$VERSION-${context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime}")
+    val ready get() = iso.exists() && kernel.exists() && initrd.exists() && installerInitrd.exists() && startInitrd.exists()
 
     fun prepare(onProgress: (String, Float?) -> Unit) {
         dir.mkdirs()
@@ -24,12 +26,16 @@ class Alpine(private val context: Context, private val dir: File) {
             if (!kernel.exists()) atomic(kernel) { out -> unwrapKernel(image.read("boot", "vmlinuz")).use { it.copyTo(out) } }
             if (!initrd.exists()) atomic(initrd) { it.write(image.read("boot", "initramf")) }
         }
-        if (!installerInitrd.exists()) atomic(installerInitrd) { out ->
-            initrd.inputStream().use { it.copyTo(out) }
-            repeat(((4 - initrd.length() % 4) % 4).toInt()) { out.write(0) }
-            out.write(cpio("vessel.apkovl.tar.gz", overlay()))
-        }
+        append(installerInitrd) { Cpio().file("vessel.apkovl.tar.gz", overlay()).build() }
+        append(startInitrd) { Tools.initramfs(Tools.reader(context)) }
+        val current = listOf(installerInitrd, startInitrd)
+        dir.listFiles()?.filter { it !in current && (it.name.startsWith("installer-") || it.name.startsWith("start-")) }?.forEach { it.delete() }
     }
+    private fun append(target: File, archive: () -> ByteArray) { if (!target.exists()) atomic(target) { out ->
+        initrd.inputStream().use { it.copyTo(out) }
+        repeat(((4 - initrd.length() % 4) % 4).toInt()) { out.write(0) }
+        out.write(archive())
+    } }
 
     private fun download(onProgress: (String, Float?) -> Unit) {
         val connection = URL("$BASE/alpine-virt-$VERSION-aarch64.iso").openConnection() as HttpURLConnection
@@ -59,80 +65,29 @@ class Alpine(private val context: Context, private val dir: File) {
         finally { part.delete() }
     }
 
-    private fun overlay(): ByteArray {
-        val tar = TarGz()
-            .file("etc/apk/world", "alpine-base\ne2fsprogs\n")
-            .file("etc/hostname", "installer\n")
-            .file("vessel/ssh", SSH, 0b111_101_101).file("vessel/desktop", DESKTOP, 0b111_101_101).file("vessel/session", SESSION, 0b111_101_101).file("vessel/desktop.init", DESKTOP_SERVICE, 0b111_101_101)
-            .file("etc/local.d/vessel.start", INSTALL, 0b111_101_101)
-        mapOf("sysinit" to listOf("devfs", "dmesg", "mdev", "hwdrivers", "modloop"), "boot" to listOf("bootmisc", "hostname"), "default" to listOf("local"))
-            .forEach { (level, services) -> services.forEach { tar.link("etc/runlevels/$level/$it", "/etc/init.d/$it") } }
-        return tar.build()
-    }
-
     companion object {
         const val VERSION = "3.25.1"
-        private const val OVERLAY = 6
+        private const val OVERLAY = 7
         private const val BASE = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64"
         private const val SHA256 = "cf1d3e11b10a910f56c09f5c72209f895ad568cc1bf05518958c3d1675bd4ebd"
         const val INSTALLED = "@@VESSEL-INSTALLED@@"
         const val INSTALL_FAILED = "@@VESSEL-INSTALL-FAILED@@"
         const val READY = "@@VESSEL-READY@@"
         const val INSTALL_PARAMS = "console=hvc0 quiet apkovl=/vessel.apkovl.tar.gz modules=loop,squashfs,virtio_blk"
-        const val RUN_PARAMS = "console=hvc0 quiet root=/dev/vda rootfstype=ext4 rootflags=rw modules=virtio_blk,ext4"
+        const val RUN_PARAMS = "console=hvc0 quiet rdinit=/vessel/init root=/dev/vda rootfstype=ext4 rootflags=rw modules=virtio_blk,ext4"
 
         const val SCREEN_PORT = 5900L
 
-        private val SSH = """
-            #!/bin/sh
-            # Turns on SSH for root, protected by a password you choose.
-            set -e
-            echo "Choose a password for SSH:"
-            passwd root
-            echo "PermitRootLogin yes" > /etc/ssh/sshd_config.d/vessel.conf
-            rc-update -q add sshd default; rc-service sshd restart
-            echo "SSH is on. Log in as root."
-        """.trimIndent() + "\n"
-
-        /** The screen is only offered over vsock, which other apps and the network cannot reach. */
-        private val DESKTOP = """
-            #!/bin/sh
-            # Installs the XFCE desktop and shows it in Vessel's Screen tab.
-            set -e
-            apk update
-            apk add tigervnc xfce4 xfce4-terminal socat dbus-x11 font-dejavu adwaita-icon-theme
-            id user >/dev/null 2>&1 || { adduser -D user; adduser user wheel; }
-            apk add doas; echo "permit nopass :wheel" > /etc/doas.d/vessel.conf
-            rc-update -q add vessel-desktop default; rc-service vessel-desktop restart
-            echo "The desktop is ready. Open the Screen tab."
-        """.trimIndent() + "\n"
-
-        /** XFCE quits if it starts before the display is ready, so wait for it. After a log out, start again. */
-        private val SESSION = """
-            #!/bin/sh
-            export DISPLAY=:1 HOME=/home/user USER=user XDG_RUNTIME_DIR=/run/vessel
-            cd
-            while :; do
-                until [ -S /tmp/.X11-unix/X1 ] && [ -S /run/vessel/vnc ]; do sleep 0.2; done
-                dbus-run-session -- startxfce4 > .vessel-session.log 2>&1
-                sleep 1
-            done
-        """.trimIndent() + "\n"
-
-        private val DESKTOP_SERVICE = """
-            #!/sbin/openrc-run
-            description="XFCE desktop for Vessel"
-            depend() { need localmount; after bootmisc modules; }
-            start() {
-                ebegin "Starting desktop"
-                modprobe -q vmw_vsock_virtio_transport; rm -f /tmp/.X11-unix/X1; mkdir -p /run/vessel /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; chown user /run/vessel; chmod 700 /run/vessel
-                start-stop-daemon -S -b -m -p /run/vessel-x.pid -u user -x /usr/bin/Xvnc -- :1 -rfbunixpath /run/vessel/vnc -rfbport -1 -SecurityTypes None -geometry 800x1200 -AcceptSetDesktopSize
-                start-stop-daemon -S -b -m -p /run/vessel-v.pid -x /usr/bin/socat -- VSOCK-LISTEN:5900,fork,reuseaddr UNIX-CONNECT:/run/vessel/vnc
-                start-stop-daemon -S -b -m -p /run/vessel-s.pid -u user -x /usr/bin/vessel-session
-                eend 0
-            }
-            stop() { for p in s v x; do start-stop-daemon -K -q -p /run/vessel-${'$'}p.pid; done; return 0; }
-        """.trimIndent() + "\n"
+        /** What turns the live system on the ISO into our installer. */
+        internal fun overlay(): ByteArray {
+            val tar = TarGz()
+                .file("etc/apk/world", "alpine-base\ne2fsprogs\n")
+                .file("etc/hostname", "installer\n")
+                .file("etc/local.d/vessel.start", INSTALL, 0b111_101_101)
+            mapOf("sysinit" to listOf("devfs", "dmesg", "mdev", "hwdrivers", "modloop"), "boot" to listOf("bootmisc", "hostname"), "default" to listOf("local"))
+                .forEach { (level, services) -> services.forEach { tar.link("etc/runlevels/$level/$it", "/etc/init.d/$it") } }
+            return tar.build()
+        }
 
         private val INSTALL = """
             #!/bin/sh
@@ -153,7 +108,6 @@ class Alpine(private val context: Context, private val dir: File) {
             https://dl-cdn.alpinelinux.org/alpine/v3.25/main
             https://dl-cdn.alpinelinux.org/alpine/v3.25/community
             X
-            cp /vessel/ssh /mnt/usr/bin/vessel-ssh; cp /vessel/desktop /mnt/usr/bin/vessel-desktop; cp /vessel/session /mnt/usr/bin/vessel-session; cp /vessel/desktop.init /mnt/etc/init.d/vessel-desktop
             printf '/dev/vda / ext4 rw,relatime 0 1\n${Share.TAG} ${Share.MOUNT} virtiofs ro,noauto 0 0\n' > /mnt/etc/fstab; mkdir -p /mnt${Share.MOUNT}
             printf 'auto lo\niface lo inet loopback\nauto eth0\niface eth0 inet dhcp\n' > /mnt/etc/network/interfaces
             echo vessel > /mnt/etc/hostname
