@@ -1,0 +1,24 @@
+#!/bin/sh
+# Prepares the system for one use: docker, web or server.
+set -e
+case "$1" in
+docker)
+    vessel-install docker docker-cli-compose
+    rc-update -q add docker default; rc-service docker start
+    text="Docker is ready. Try: docker run hello-world" ;;
+web)
+    vessel-install git curl build-base nodejs npm python3 py3-pip
+    text="Git, Node.js $(node --version) and Python are ready. Port 3000 is open on the phone." ;;
+server)
+    vessel-install nginx rsync
+    mkdir -p /var/www/html
+    [ -e /var/www/html/index.html ] || echo '<!doctype html><title>Vessel</title><h1>It works</h1>' > /var/www/html/index.html
+    printf 'server {\n    listen 80 default_server;\n    listen [::]:80 default_server;\n    root /var/www/html;\n}\n' > /etc/nginx/http.d/default.conf
+    printf '#!/bin/sh\napk upgrade -U -q\n' > /etc/periodic/daily/vessel-updates; chmod 755 /etc/periodic/daily/vessel-updates
+    rc-update -q add crond default; rc-service crond start
+    rc-update -q add nginx default; rc-service nginx restart
+    text="The web server is on. Its pages are in /var/www/html, and updates install themselves every day." ;;
+*) echo "Usage: vessel-setup docker|web|server"; exit 2 ;;
+esac
+# Vessel looks for this line to know that it is done.
+printf '\n%s\n@@VESSEL-SETUP-DONE@@\n' "$text"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# XFCE quits if it starts before the display is ready, so wait for it. After a log out, start again.
+export DISPLAY=:1 HOME=/home/user USER=user XDG_RUNTIME_DIR=/run/vessel
+cd
+vessel-sound > .vessel-sound.log 2>&1 &
+while :; do
+    until [ -S /tmp/.X11-unix/X1 ] && [ -S /run/vessel/vnc ]; do sleep 0.2; done
+    dbus-run-session -- startxfce4 > .vessel-session.log 2>&1
+    sleep 1
+done

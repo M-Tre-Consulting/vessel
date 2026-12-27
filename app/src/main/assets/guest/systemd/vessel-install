@@ -1,0 +1,12 @@
+#!/bin/sh
+# Installs packages with the system's own package manager. Used by the other Vessel scripts.
+set -e
+cloud-init status --wait >/dev/null 2>&1 || true
+n=0; until ip route | grep -q ^default; do n=$((n + 1)); [ $n -lt 60 ] || { echo "There is no network."; exit 1; }; sleep 1; done
+if command -v apt-get >/dev/null; then
+    # The system may be updating itself, so wait for it.
+    sudo apt-get -o DPkg::Lock::Timeout=600 update
+    sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends "$@"
+else
+    sudo dnf install -y --setopt=install_weak_deps=False "$@"
+fi

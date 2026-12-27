@@ -1,0 +1,4 @@
+#!/bin/busybox sh
+# Called with the machine's disk, just before the system starts from it.
+/bin/busybox cp -a /vessel/root/. "$1/"
+/bin/busybox ln -sf /etc/init.d/vesseld "$1/etc/runlevels/default/vesseld"

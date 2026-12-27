@@ -1,0 +1,8 @@
+#!/bin/sh
+# Installs the XFCE desktop and shows it in Vessel's Screen tab.
+set -e
+vessel-install tigervnc xfce4 xfce4-terminal socat dbus-x11 font-dejavu adwaita-icon-theme pulseaudio pulseaudio-utils xfce4-pulseaudio-plugin doas
+id user >/dev/null 2>&1 || { adduser -D user; adduser user wheel; }
+echo "permit nopass :wheel" > /etc/doas.d/vessel.conf
+rc-update -q add vessel-desktop default; rc-service vessel-desktop restart
+echo "The desktop is ready. Open the Screen tab."

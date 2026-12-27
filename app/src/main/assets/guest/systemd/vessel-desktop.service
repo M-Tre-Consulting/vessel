@@ -1,0 +1,12 @@
+[Unit]
+Description=XFCE desktop for Vessel
+After=network.target
+[Service]
+User=user
+RuntimeDirectory=vessel
+RuntimeDirectoryMode=0700
+ExecStart=/usr/local/bin/vessel-session
+Restart=on-failure
+RestartSec=2
+[Install]
+WantedBy=multi-user.target

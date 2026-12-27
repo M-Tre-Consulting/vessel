@@ -1,0 +1,11 @@
+#!/bin/sh
+# Installs the XFCE desktop and shows it in Vessel's Screen tab.
+set -e
+if command -v apt-get >/dev/null; then
+    vessel-install tigervnc-standalone-server xfce4 xfce4-terminal socat dbus-x11 x11-xserver-utils fonts-dejavu-core adwaita-icon-theme mesa-vulkan-drivers pulseaudio pulseaudio-utils xfce4-pulseaudio-plugin
+else
+    vessel-install tigervnc-server-minimal xfce4-session xfce4-panel xfce4-settings xfce4-terminal xfdesktop xfwm4 Thunar socat dbus-x11 dejavu-sans-fonts dejavu-sans-mono-fonts adwaita-icon-theme mesa-vulkan-drivers pipewire-pulseaudio wireplumber pulseaudio-utils xfce4-pulseaudio-plugin
+fi
+sudo systemctl enable vessel-desktop
+sudo systemctl restart vessel-desktop
+echo "The desktop is ready. Open the Screen tab."

@@ -1,0 +1,5 @@
+#!/bin/busybox sh
+# Runs before Alpine's own /init, which mounts the disk and then switches to it. Puts Vessel's current tools on the disk first, so
+# that machines made with older versions have them too.
+/bin/busybox sed 's|^\([[:space:]]*\)exec switch_root |\1/vessel/copy "$sysroot"; exec switch_root |' /init > /vessel/alpine-init
+exec /bin/busybox sh /vessel/alpine-init "$@"

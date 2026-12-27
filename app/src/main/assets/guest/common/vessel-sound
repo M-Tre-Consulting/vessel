@@ -1,0 +1,10 @@
+#!/bin/sh
+# Gives the desktop a sound card that vessel-audio listens to. Started by vessel-session.
+if command -v pulseaudio >/dev/null; then
+    exec pulseaudio -n --daemonize=no --exit-idle-time=-1 --log-target=stderr -L module-native-protocol-unix -L "module-null-sink sink_name=vessel sink_properties=device.description=Vessel"
+elif command -v pipewire-pulse >/dev/null; then
+    pipewire & wireplumber & pipewire-pulse &
+    until pactl load-module module-null-sink sink_name=vessel sink_properties=device.description=Vessel; do sleep 1; done
+    pactl set-default-sink vessel
+    wait
+fi

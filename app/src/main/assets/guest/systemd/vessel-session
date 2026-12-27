@@ -1,0 +1,10 @@
+#!/bin/sh
+# XFCE quits if it starts before the display is ready, so wait for it. After a log out, start again.
+export DISPLAY=:1 XDG_RUNTIME_DIR=/run/vessel XDG_SESSION_TYPE=x11
+cd
+Xvnc :1 -rfbunixpath /run/vessel/vnc -rfbport -1 -SecurityTypes None -geometry 800x1200 -AcceptSetDesktopSize &
+server=$!
+until [ -S /tmp/.X11-unix/X1 ] && [ -S /run/vessel/vnc ]; do kill -0 $server || exit 1; sleep 0.2; done
+socat VSOCK-LISTEN:5900,fork,reuseaddr UNIX-CONNECT:/run/vessel/vnc &
+vessel-sound &
+while kill -0 $server; do dbus-run-session -- startxfce4; sleep 1; done

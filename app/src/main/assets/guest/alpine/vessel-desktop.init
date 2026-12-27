@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+description="XFCE desktop for Vessel"
+depend() { need localmount; after bootmisc modules; }
+start() {
+    ebegin "Starting desktop"
+    modprobe -q vmw_vsock_virtio_transport; rm -f /tmp/.X11-unix/X1; mkdir -p /run/vessel /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; chown user /run/vessel; chmod 700 /run/vessel
+    start-stop-daemon -S -b -m -p /run/vessel-x.pid -u user -x /usr/bin/Xvnc -- :1 -rfbunixpath /run/vessel/vnc -rfbport -1 -SecurityTypes None -geometry 800x1200 -AcceptSetDesktopSize
+    start-stop-daemon -S -b -m -p /run/vessel-v.pid -x /usr/bin/socat -- VSOCK-LISTEN:5900,fork,reuseaddr UNIX-CONNECT:/run/vessel/vnc
+    start-stop-daemon -S -b -m -p /run/vessel-s.pid -u user -x /usr/bin/vessel-session
+    eend 0
+}
+stop() { for p in s v x; do start-stop-daemon -K -q -p /run/vessel-$p.pid; done; return 0; }

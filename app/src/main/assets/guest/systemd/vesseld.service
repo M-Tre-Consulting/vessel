@@ -1,0 +1,12 @@
+[Unit]
+Description=Vessel's helper for terminals, usage and sound
+# The user is created on the first start.
+After=cloud-init.service cloud-init-network.service
+[Service]
+ExecStart=/usr/local/bin/vesseld user
+Restart=on-failure
+RestartSec=2
+# Restarting the helper must not end the terminals it opened.
+KillMode=process
+[Install]
+WantedBy=multi-user.target

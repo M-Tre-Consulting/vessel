@@ -1,0 +1,31 @@
+#!/bin/sh
+# Prepares the system for one use: docker, web or server.
+set -e
+apt() { command -v apt-get >/dev/null; }
+case "$1" in
+docker)
+    if ! apt; then vessel-install moby-engine docker-compose
+    elif apt-cache show docker-compose-v2 >/dev/null 2>&1; then vessel-install docker.io docker-compose-v2
+    else vessel-install docker.io docker-cli docker-compose; fi
+    sudo systemctl enable --now docker
+    sudo usermod -aG docker user
+    text="Docker is ready. Open a new terminal and try: docker run hello-world" ;;
+web)
+    if apt; then vessel-install git curl build-essential nodejs npm python3-venv python3-pip
+    else vessel-install git curl gcc gcc-c++ make nodejs npm python3-pip; fi
+    text="Git, Node.js $(node --version) and Python are ready. Port 3000 is open on the phone." ;;
+server)
+    if apt; then
+        vessel-install nginx rsync unattended-upgrades
+        printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' | sudo tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null
+    else
+        vessel-install nginx rsync dnf5-plugin-automatic
+        printf '[commands]\nupgrade_type = security\napply_updates = yes\n' | sudo tee /etc/dnf/automatic.conf >/dev/null
+        sudo systemctl enable --now dnf5-automatic.timer
+    fi
+    sudo systemctl enable --now nginx
+    text="The web server is on. Its pages are in $(apt && echo /var/www/html || echo /usr/share/nginx/html), and security updates install themselves." ;;
+*) echo "Usage: vessel-setup docker|web|server"; exit 2 ;;
+esac
+# Vessel looks for this line to know that it is done.
+printf '\n%s\n@@VESSEL-SETUP-DONE@@\n' "$text"

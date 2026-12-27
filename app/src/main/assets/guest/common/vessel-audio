@@ -1,0 +1,4 @@
+#!/bin/sh
+# Sends what the desktop plays to the phone. Started by vesseld.
+[ -S /run/vessel/pulse/native ] || exit 1
+exec su -s /bin/sh user -c 'XDG_RUNTIME_DIR=/run/vessel exec parec -d vessel.monitor --raw --format=s16le --rate=48000 --channels=2 --latency-msec=40'

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Installs packages once the network is up. Used by the other Vessel scripts.
+set -e
+n=0; until ip route | grep -q ^default; do n=$((n + 1)); [ $n -lt 60 ] || { echo "There is no network."; exit 1; }; sleep 1; done
+apk update
+apk add "$@"

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Turns on SSH for root, protected by a password you choose.
+set -e
+echo "Choose a password for SSH:"
+passwd root
+echo "PermitRootLogin yes" > /etc/ssh/sshd_config.d/vessel.conf
+rc-update -q add sshd default; rc-service sshd restart
+echo "SSH is on. Log in as root."

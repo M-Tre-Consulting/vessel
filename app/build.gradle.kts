@@ -13,7 +13,11 @@ android {
         versionName = providers.gradleProperty("versionName").getOrElse("0.1.0")
         versionCode = versionName!!.split('.').map { it.toInt() }.let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
         ndk { abiFilters += "arm64-v8a" }
+        // The helper runs inside the machines. It is a complete program, so the version only has to exist in the NDK.
+        externalNativeBuild { cmake { arguments += "-DANDROID_PLATFORM=android-35" } }
     }
+    ndkVersion = "28.2.13676358"
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     val keystore = providers.environmentVariable("ANDROID_KEYSTORE_FILE").orNull
     signingConfigs {
         if (keystore != null) create("release") {

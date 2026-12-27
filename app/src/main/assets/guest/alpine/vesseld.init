@@ -1,0 +1,8 @@
+#!/sbin/openrc-run
+description="Vessel's helper for terminals, usage and sound"
+command=/usr/bin/vesseld
+command_args="root /dev/vda"
+command_background=yes
+pidfile=/run/vesseld.pid
+depend() { need localmount; after bootmisc modules; }
+start_pre() { modprobe -q vmw_vsock_virtio_transport; return 0; }

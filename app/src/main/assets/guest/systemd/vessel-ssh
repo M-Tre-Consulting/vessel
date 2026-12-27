@@ -1,0 +1,9 @@
+#!/bin/sh
+# Turns on SSH for this user, protected by a password you choose.
+set -e
+echo "Choose a password for SSH:"
+sudo passwd "$(id -un)"
+echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/00-vessel.conf >/dev/null
+sudo systemctl enable ssh 2>/dev/null || sudo systemctl enable sshd
+sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd
+echo "SSH is on. Log in as $(id -un)."
