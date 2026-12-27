@@ -8,6 +8,7 @@ import it.mtreconsulting.vessel.vm.Qcow2
 import it.mtreconsulting.vessel.vm.Alpine
 import it.mtreconsulting.vessel.vm.Cpio
 import it.mtreconsulting.vessel.vm.Tools
+import it.mtreconsulting.vessel.vm.VncGuide
 import it.mtreconsulting.vessel.vm.isoImage
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -80,6 +81,7 @@ class DiskTest {
         val dir = System.getenv("VESSEL_BENCH")?.let(::File); assumeTrue(dir != null)
         File(dir, "tools.cpio").writeBytes(Tools.initramfs(::tool)); File(dir, "installer.cpio").writeBytes(Cpio().file("vessel.apkovl.tar.gz", Alpine.overlay()).build())
         File(dir, "params").writeText("${Alpine.INSTALL_PARAMS}\n${Alpine.RUN_PARAMS}\n")
+        VncGuide.entries.forEach { File(dir, "vnc-${it.name.lowercase()}.txt").writeText("${it.install}\n${VncGuide.PASSWORD}\n${VncGuide.START}\n") }
         Distro.entries.forEach { d ->
             File(dir, "${d.name.lowercase()}-seed.iso").writeBytes(d.seed("vessel", System.currentTimeMillis() / 1000, Tools.archive(::tool)))
             val image = File(dir, "${d.name.lowercase()}.qcow2"); val raw = File(dir, "${d.name.lowercase()}.raw")

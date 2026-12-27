@@ -118,7 +118,7 @@ import kotlinx.coroutines.withContext
                     when (page) {
                         0 -> Overview(machine, phase, onLog, onBackup, { session.shutDown() }) { Machines.start(id) }
                         1 -> Console(session, machine, wide) { sink = it }
-                        else -> DesktopPane(session, machine, full, wide, { sink = it }, onControls = { controls = true }, onFull = { full = it }) { session.show("vessel-desktop"); desktop = false }
+                        else -> DesktopPane(session, machine, full, wide, { sink = it }, onControls = { controls = true }, onFull = { full = it }, onType = { session.select(null); session.send(it); desktop = false }) { session.show("vessel-desktop"); desktop = false }
                     }
                 }
             }
@@ -191,7 +191,7 @@ import kotlinx.coroutines.withContext
 
 private sealed interface Link { data object Opening : Link; data class Open(val client: RfbClient) : Link; data class Closed(val password: Boolean, val message: String?) : Link }
 
-@Composable private fun DesktopPane(session: VmSession, machine: Machine, full: Boolean, wide: Boolean, onSink: (KeySink) -> Unit, onControls: () -> Unit, onFull: (Boolean) -> Unit, onInstall: () -> Unit) {
+@Composable private fun DesktopPane(session: VmSession, machine: Machine, full: Boolean, wide: Boolean, onSink: (KeySink) -> Unit, onControls: () -> Unit, onFull: (Boolean) -> Unit, onType: (String) -> Unit, onInstall: () -> Unit) {
     val context = LocalContext.current; val res = LocalResources.current; val prefs by Settings.prefs.collectAsState(); val alpine = machine.managed
     var link by remember { mutableStateOf<Link>(if (alpine) Link.Opening else Link.Closed(false, null)) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -249,8 +249,22 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
                 Button(onClick = { attempt++ }, shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight), enabled = machine.network, modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight)) { Text(str(R.string.connect)) }
             }
-            if (!machine.network) Note(str(R.string.needs_network))
+            if (!machine.network) Note(str(R.string.needs_network)) else if (!alpine) VncSteps(onType)
         }
+    }
+}
+
+/** Steps to get a desktop in a system the user installed. The commands are only typed, so nothing runs before the user has seen it. */
+@Composable private fun VncSteps(onType: (String) -> Unit) = Section(str(R.string.vnc_title)) {
+    val context = LocalContext.current; var system by rememberSaveable { mutableStateOf(VncGuide.DEBIAN) }
+    Choice(VncGuide.entries.map { it to str(it.label) }, system) { system = it }
+    Note(str(R.string.vnc_text))
+    val steps = listOf(Triple(R.string.vnc_install, null, system.install), Triple(R.string.vnc_password, str(R.string.vnc_password_text), VncGuide.PASSWORD), Triple(R.string.vnc_start, null, VncGuide.START))
+        .map { (title, text, command) -> Triple(str(title), text, command) }
+    val icons = listOf(R.drawable.ic_desktop_windows, R.drawable.ic_key, R.drawable.ic_play_arrow); val connect = str(R.string.vnc_connect); val connectText = str(R.string.vnc_connect_text, VncGuide.PORT)
+    Rows {
+        steps.forEachIndexed { i, (title, text, command) -> action(icons[i], title, text, { IconBtn(R.drawable.ic_content_copy, str(R.string.copy_step, title)) { context.copy(command) } }) { onType(command) } }
+        fact(R.drawable.ic_lan, connect, connectText)
     }
 }
 

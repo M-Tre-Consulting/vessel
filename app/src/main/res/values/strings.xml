@@ -160,7 +160,7 @@
     <string name="no_desktop">No desktop yet</string>
     <string name="no_desktop_text">Install the XFCE desktop to use this machine with windows and apps. It needs about 700 MB; you can follow it in the terminal.</string>
     <string name="connect_screen">Connect to its screen</string>
-    <string name="connect_screen_text">Turn on a VNC server inside the machine, then connect here to see and control its desktop.</string>
+    <string name="connect_screen_text">Connect to a VNC server inside the machine to see and control its desktop.</string>
     <string name="install_desktop">Install desktop</string>
     <string name="try_again">Try again</string>
     <string name="password">Password</string>
@@ -259,7 +259,7 @@
     <string name="guide_first">Your first machine</string>
     <string name="guide_first_text">Tap + on the home screen, keep Alpine selected and tap Create machine. Start it and Vessel downloads and installs everything. You are logged in as root.</string>
     <string name="guide_desktop">Use a desktop</string>
-    <string name="guide_desktop_text">In a machine that Vessel set up, open Screen and tap Install desktop. Other systems need a VNC server: turn it on inside the machine, then connect from Screen.</string>
+    <string name="guide_desktop_text">In a machine that Vessel set up, open Screen and tap Install desktop. For systems you installed yourself, Screen shows the steps for Debian, Ubuntu, Fedora and Arch.</string>
     <string name="guide_ssh">Connect with SSH</string>
     <string name="guide_ssh_text">Open Controls and tap Turn on SSH, then choose a password. Controls also shows the exact command to use, and a tap copies it.</string>
     <string name="guide_ports">Reach it from other devices</string>
@@ -328,6 +328,17 @@
     <string name="preset_server_text">Installs the nginx web server on phone port 8080 and keeps the system updated by itself.</string>
     <string name="guide_backup">Keep your work safe</string>
     <string name="guide_backup_text">While a machine is off, open Snapshots and backup. A snapshot lets you undo a bad update. An export is a file you can keep elsewhere: uninstalling Vessel deletes every machine, including its snapshots.</string>
+    <string name="vnc_debian" translatable="false">Debian, Ubuntu</string>
+    <string name="arch" translatable="false">Arch</string>
+    <string name="vnc_title">How to set it up</string>
+    <string name="vnc_text">You need a terminal with a normal user who can use sudo. Tap a step to put its command in the terminal, then press Enter.</string>
+    <string name="vnc_install">Install the desktop and the VNC server</string>
+    <string name="vnc_password">Choose a password</string>
+    <string name="vnc_password_text">The server uses only its first 8 characters. You can say no to a view-only password.</string>
+    <string name="vnc_start">Start it, now and after every restart</string>
+    <string name="vnc_connect">Connect here</string>
+    <string name="vnc_connect_text">Port %1$d and the password you chose</string>
+    <string name="copy_step">Copy the command for: %1$s</string>
     <plurals name="machines_running">
         <item quantity="one">%d machine is running</item>
         <item quantity="other">%d machines are running</item>

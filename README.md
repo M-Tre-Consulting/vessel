@@ -40,6 +40,17 @@ adb shell pm grant it.mtreconsulting.vessel android.permission.USE_CUSTOM_VIRTUA
 adb shell pm grant it.mtreconsulting.vessel android.permission.MANAGE_VIRTUAL_MACHINE
 ```
 
+## A desktop in your own systems
+
+Machines that Vessel set up need only **Install desktop** in the Screen tab. In a system you installed from an ISO, the Screen tab shows the steps for Debian, Ubuntu, Fedora and Arch and can put each command in the terminal for you:
+
+1. Install XFCE and TigerVNC.
+2. Choose a VNC password.
+3. Start the server as a service of your user, now and after every restart.
+4. Connect to port 5900 with that password.
+
+VNC does not encrypt the connection. Do not open its port to a network you don't trust.
+
 ## Snapshots and backups
 
 Shut the machine down and open **Snapshots and backup**.
@@ -64,7 +75,7 @@ The files are opened read-only. An administrator inside the machine can change t
 ## Limits
 
 - **ARM64 only.** x86 systems do not run.
-- **Installers must work in a text console.** Android does not give apps a display for their machines, so graphical installers and live desktops cannot be seen. Install a server or text edition, then add a desktop and a VNC server. Debian 13 netinst with XFCE and TigerVNC is tested.
+- **Installers must work in a text console.** Android does not give apps a display for their machines, so graphical installers and live desktops cannot be seen. Install a server or text edition, then add a desktop as described above. Debian 13 netinst with XFCE and TigerVNC is tested.
 - **Windows does not run.** It needs ACPI and a display, and Android offers neither to these machines.
 - **No hardware clock.** The systems Vessel sets up are taken care of. In others install a time service, such as `systemd-timesyncd` in Debian.
 - **GPU acceleration is experimental.** Vulkan programs can use the phone's GPU through Mesa's gfxstream driver, which Debian 13 includes. Pictures can show streaks.

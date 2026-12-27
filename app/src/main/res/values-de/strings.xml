@@ -123,7 +123,7 @@
     <string name="no_desktop">Noch kein Desktop</string>
     <string name="no_desktop_text">Installiere den XFCE-Desktop, um diese Maschine mit Fenstern und Apps zu nutzen. Er braucht etwa 700 MB; du kannst im Terminal zusehen.</string>
     <string name="connect_screen">Mit dem Bildschirm verbinden</string>
-    <string name="connect_screen_text">Starte einen VNC-Server in der Maschine und verbinde dich hier, um den Desktop zu sehen und zu steuern.</string>
+    <string name="connect_screen_text">Verbinde dich mit einem VNC-Server in der Maschine, um ihren Desktop zu sehen und zu steuern.</string>
     <string name="install_desktop">Desktop installieren</string>
     <string name="try_again">Erneut versuchen</string>
     <string name="password">Passwort</string>
@@ -222,7 +222,7 @@
     <string name="guide_first">Deine erste Maschine</string>
     <string name="guide_first_text">Tippe auf dem Startbildschirm auf +, lass Alpine ausgewählt und tippe auf Maschine erstellen. Beim Start lädt und installiert Vessel alles. Du bist als root angemeldet.</string>
     <string name="guide_desktop">Einen Desktop nutzen</string>
-    <string name="guide_desktop_text">Öffne in einer von Vessel eingerichteten Maschine Bildschirm und tippe auf Desktop installieren. Andere Systeme brauchen einen VNC-Server: Starte ihn in der Maschine und verbinde dich über Bildschirm.</string>
+    <string name="guide_desktop_text">Öffne in einer von Vessel eingerichteten Maschine Bildschirm und tippe auf Desktop installieren. Für selbst installierte Systeme zeigt Bildschirm die Schritte für Debian, Ubuntu, Fedora und Arch.</string>
     <string name="guide_ssh">Per SSH verbinden</string>
     <string name="guide_ssh_text">Öffne Steuerung, tippe auf SSH einschalten und wähle ein Passwort. Dort steht auch der genaue Befehl, den du durch Tippen kopierst.</string>
     <string name="guide_ports">Von anderen Geräten erreichen</string>
@@ -289,6 +289,15 @@
     <string name="preset_server_text">Installiert den Webserver nginx auf Port 8080 des Telefons und hält das System selbst aktuell.</string>
     <string name="guide_backup">Deine Arbeit sichern</string>
     <string name="guide_backup_text">Öffne bei ausgeschalteter Maschine Snapshots und Sicherung. Mit einem Snapshot machst du ein misslungenes Update rückgängig. Ein Export ist eine Datei, die du woanders aufbewahren kannst: Beim Deinstallieren von Vessel werden alle Maschinen samt Snapshots gelöscht.</string>
+    <string name="vnc_title">So richtest du ihn ein</string>
+    <string name="vnc_text">Du brauchst ein Terminal mit einem normalen Benutzer, der sudo nutzen darf. Tippe auf einen Schritt, um den Befehl ins Terminal zu schreiben, und drücke dann Enter.</string>
+    <string name="vnc_install">Desktop und VNC-Server installieren</string>
+    <string name="vnc_password">Passwort wählen</string>
+    <string name="vnc_password_text">Der Server nutzt nur die ersten 8 Zeichen. Das Nur-Lese-Passwort kannst du ablehnen.</string>
+    <string name="vnc_start">Starten, jetzt und nach jedem Neustart</string>
+    <string name="vnc_connect">Hier verbinden</string>
+    <string name="vnc_connect_text">Port %1$d und das gewählte Passwort</string>
+    <string name="copy_step">Befehl kopieren für: %1$s</string>
     <plurals name="machines_running">
         <item quantity="one">%d Maschine läuft</item>
         <item quantity="other">%d Maschinen laufen</item>

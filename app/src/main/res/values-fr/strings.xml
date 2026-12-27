@@ -123,7 +123,7 @@
     <string name="no_desktop">Pas encore de bureau</string>
     <string name="no_desktop_text">Installez le bureau XFCE pour utiliser cette machine avec des fenêtres et des applis. Il faut environ 700 Mo ; suivez l’installation dans le terminal.</string>
     <string name="connect_screen">Connectez-vous à son écran</string>
-    <string name="connect_screen_text">Activez un serveur VNC dans la machine, puis connectez-vous ici pour voir et contrôler son bureau.</string>
+    <string name="connect_screen_text">Connectez-vous à un serveur VNC dans la machine pour voir et contrôler son bureau.</string>
     <string name="install_desktop">Installer le bureau</string>
     <string name="try_again">Réessayer</string>
     <string name="password">Mot de passe</string>
@@ -222,7 +222,7 @@
     <string name="guide_first">Votre première machine</string>
     <string name="guide_first_text">Touchez + sur l’écran d’accueil, gardez Alpine et touchez Créer la machine. Démarrez-la : Vessel télécharge et installe tout. Vous êtes connecté en root.</string>
     <string name="guide_desktop">Utiliser un bureau</string>
-    <string name="guide_desktop_text">Dans une machine préparée par Vessel, ouvrez Écran et touchez Installer le bureau. Les autres systèmes ont besoin d’un serveur VNC : activez-le dans la machine, puis connectez-vous depuis Écran.</string>
+    <string name="guide_desktop_text">Dans une machine préparée par Vessel, ouvrez Écran et touchez Installer le bureau. Pour les systèmes que vous avez installés, Écran montre les étapes pour Debian, Ubuntu, Fedora et Arch.</string>
     <string name="guide_ssh">Se connecter en SSH</string>
     <string name="guide_ssh_text">Ouvrez Commandes, touchez Activer SSH et choisissez un mot de passe. Commandes affiche aussi la commande exacte : touchez-la pour la copier.</string>
     <string name="guide_ports">Y accéder depuis d’autres appareils</string>
@@ -289,6 +289,15 @@
     <string name="preset_server_text">Installe le serveur web nginx sur le port 8080 du téléphone et garde le système à jour tout seul.</string>
     <string name="guide_backup">Protégez votre travail</string>
     <string name="guide_backup_text">Machine éteinte, ouvrez Instantanés et sauvegarde. Un instantané permet d’annuler une mauvaise mise à jour. Une exportation est un fichier à garder ailleurs : désinstaller Vessel supprime toutes les machines, instantanés compris.</string>
+    <string name="vnc_title">Comment le préparer</string>
+    <string name="vnc_text">Il faut un terminal avec un utilisateur normal qui peut utiliser sudo. Touchez une étape pour écrire sa commande dans le terminal, puis appuyez sur Entrée.</string>
+    <string name="vnc_install">Installez le bureau et le serveur VNC</string>
+    <string name="vnc_password">Choisissez un mot de passe</string>
+    <string name="vnc_password_text">Le serveur n’utilise que les 8 premiers caractères. Vous pouvez refuser le mot de passe en lecture seule.</string>
+    <string name="vnc_start">Démarrez-le, maintenant et à chaque redémarrage</string>
+    <string name="vnc_connect">Connectez-vous ici</string>
+    <string name="vnc_connect_text">Port %1$d et le mot de passe choisi</string>
+    <string name="copy_step">Copier la commande pour : %1$s</string>
     <plurals name="machines_running">
         <item quantity="one">%d machine active</item>
         <item quantity="many">%d machines actives</item>
