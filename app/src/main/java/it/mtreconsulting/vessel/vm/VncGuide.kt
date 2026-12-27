@@ -12,7 +12,7 @@ enum class VncGuide(val label: Int, val install: String) {
         "tigervnc-standalone-server tigervnc-tools xfce4 xfce4-terminal dbus-x11 x11-xserver-utils fonts-dejavu-core adwaita-icon-theme"),
     // Fedora Server's firewall closes the port.
     FEDORA(R.string.fedora, "sudo dnf install -y tigervnc-server xfce4-session xfwm4 xfce4-panel xfdesktop xfce4-settings xfce4-terminal Thunar dbus-x11 dejavu-sans-fonts dejavu-sans-mono-fonts; " +
-        "sudo firewall-cmd --permanent --add-port=5900/tcp && sudo firewall-cmd --reload"),
+        "if command -v firewall-cmd >/dev/null; then sudo firewall-cmd --permanent --add-port=5900/tcp && sudo firewall-cmd --reload; fi"),
     ARCH(R.string.arch, "sudo pacman -Syu --needed --noconfirm tigervnc xfce4 ttf-dejavu");
 
     companion object {
