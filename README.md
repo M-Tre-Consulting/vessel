@@ -81,6 +81,10 @@ The files are opened read-only. An administrator inside the machine can change t
 - **GPU acceleration is experimental.** Vulkan programs can use the phone's GPU through Mesa's gfxstream driver, which Debian 13 includes. Pictures can show streaks.
 - Vessel uses a hidden Android API. A system update can break it.
 
+## What comes next
+
+See the [roadmap](ROADMAP.md) for planned features, open questions and how to help.
+
 ## Inside the machines
 
 Vessel puts a few programs in the machines it sets up and updates them at every start: `vesseld` for terminals, usage and sound, and the scripts `vessel-desktop`, `vessel-ssh` and `vessel-setup docker|web|server`, which you can also run yourself. They answer only to the phone. Their source is in [`app/src/main/cpp`](app/src/main/cpp) and [`app/src/main/assets/guest`](app/src/main/assets/guest).
