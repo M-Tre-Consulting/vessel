@@ -26,7 +26,8 @@ class MachineStore(context: Context) {
         val out = file.startWrite()
         try { out.write(machine.toJson().toString().toByteArray()); file.finishWrite(out) }
         catch (e: Exception) { file.failWrite(out); throw e }
-        machine.drives.filter { !it.readOnly && it.sizeGib > 0 }.forEach { drive ->
+        // A distribution brings its own disk when it is installed.
+        if (machine.distro == null || machine.installed) machine.drives.filter { !it.readOnly && it.sizeGib > 0 }.forEach { drive ->
             val disk = file(machine.id, drive.file)
             if (!disk.exists()) RandomAccessFile(disk, "rw").use { it.setLength(drive.sizeGib.toLong() shl 30) }
         }

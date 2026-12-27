@@ -1,9 +1,11 @@
 package it.mtreconsulting.vessel
 
+import it.mtreconsulting.vessel.vm.Distro
 import it.mtreconsulting.vessel.vm.Drive
 import it.mtreconsulting.vessel.vm.Forward
 import it.mtreconsulting.vessel.vm.Machine
 import it.mtreconsulting.vessel.vm.RfbClient
+import it.mtreconsulting.vessel.vm.Share
 import it.mtreconsulting.vessel.vm.Source
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +14,7 @@ import org.junit.Test
 
 class VesselTest {
     @Test fun machineSurvivesSaving() {
-        val m = Machine("a1", "Test", Source.UEFI, 4096, false, listOf(Drive("media0", "x.iso", true), Drive("disk.img", "System", sizeGib = 8)), forwards = listOf(Forward(8022, 22)), lan = true)
+        val m = Machine("a1", "Test", Source.UEFI, 4096, false, listOf(Drive("media0", "x.iso", true), Drive("disk.img", "System", sizeGib = 8)), forwards = listOf(Forward(8022, 22)), lan = true, distro = Distro.DEBIAN, share = Share.ALL)
         assertEquals(m, Machine.fromJson(m.toJson()))
     }
     /** Expected value computed with OpenSSL. */

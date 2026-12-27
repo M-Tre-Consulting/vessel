@@ -26,8 +26,8 @@ enum class Service(val label: Int, val guest: Int, val host: Int, @DrawableRes v
     companion object { fun of(f: Forward) = entries.find { it.guest == f.guest } }
 }
 /** What to type or open on another app or device to reach this port. */
-fun Forward.address(host: String) = when (Service.of(this)) {
-    Service.SSH -> "ssh -p ${this.host} root@$host"
+fun Forward.address(host: String, user: String) = when (Service.of(this)) {
+    Service.SSH -> "ssh -p ${this.host} $user@$host"
     Service.WEB, Service.DEV -> "http://$host:${this.host}"
     Service.HTTPS -> "https://$host:${this.host}"
     else -> "$host:${this.host}"

@@ -72,7 +72,7 @@ class Alpine(private val context: Context, private val dir: File) {
 
     companion object {
         const val VERSION = "3.25.1"
-        private const val OVERLAY = 5
+        private const val OVERLAY = 6
         private const val BASE = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64"
         private const val SHA256 = "cf1d3e11b10a910f56c09f5c72209f895ad568cc1bf05518958c3d1675bd4ebd"
         const val INSTALLED = "@@VESSEL-INSTALLED@@"
@@ -154,7 +154,7 @@ class Alpine(private val context: Context, private val dir: File) {
             https://dl-cdn.alpinelinux.org/alpine/v3.25/community
             X
             cp /vessel/ssh /mnt/usr/bin/vessel-ssh; cp /vessel/desktop /mnt/usr/bin/vessel-desktop; cp /vessel/session /mnt/usr/bin/vessel-session; cp /vessel/desktop.init /mnt/etc/init.d/vessel-desktop
-            echo "/dev/vda / ext4 rw,relatime 0 1" > /mnt/etc/fstab
+            printf '/dev/vda / ext4 rw,relatime 0 1\n${Share.TAG} ${Share.MOUNT} virtiofs ro,noauto 0 0\n' > /mnt/etc/fstab; mkdir -p /mnt${Share.MOUNT}
             printf 'auto lo\niface lo inet loopback\nauto eth0\niface eth0 inet dhcp\n' > /mnt/etc/network/interfaces
             echo vessel > /mnt/etc/hostname
             cat > /mnt/etc/inittab <<X
@@ -163,6 +163,7 @@ class Alpine(private val context: Context, private val dir: File) {
             ::sysinit:/sbin/openrc boot
             ::wait:/sbin/openrc default
             ::once:/sbin/rc-service networking start
+            ::once:/bin/sh -c "modprobe -q virtiofs; mount ${Share.MOUNT} 2>/dev/null"
             hvc0::respawn:/bin/login -f root
             ::ctrlaltdel:/sbin/reboot
             ::shutdown:/sbin/openrc shutdown

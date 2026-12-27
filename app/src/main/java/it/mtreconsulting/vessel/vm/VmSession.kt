@@ -49,9 +49,10 @@ class VmSession(private val context: Context, private val store: MachineStore, p
     private fun cycle() {
         log.begin(store.get(id)!!)
         try {
-            val managed = store.get(id)!!.source == Source.ALPINE
-            if (managed && !alpine.ready) synchronized(LOCK) { alpine.prepare { step, p -> phaseState.value = Phase.Preparing(step, p) } }
-            if (managed && !store.get(id)!!.installed && !stopRequested) {
+            val machine = store.get(id)!!; val alpineLinux = machine.source == Source.ALPINE
+            if (machine.distro != null && !machine.installed) install(machine, machine.distro)
+            if (alpineLinux && !alpine.ready) synchronized(LOCK) { alpine.prepare { step, p -> phaseState.value = Phase.Preparing(step, p) } }
+            if (alpineLinux && !store.get(id)!!.installed && !stopRequested) {
                 phaseState.value = Phase.Installing
                 val tail = run(install = true)
                 if (!stopRequested) {
@@ -67,15 +68,22 @@ class VmSession(private val context: Context, private val store: MachineStore, p
         }
     }
 
+    /** Downloads the distribution's image and makes it the machine's disk. */
+    private fun install(machine: Machine, distro: Distro) {
+        val drive = machine.drives.first { !it.readOnly }
+        distro.install(context, store.file(id, drive.file), drive.sizeGib.toLong() shl 30, { stopRequested }) { step, p -> if (!stopRequested) phaseState.value = Phase.Preparing(step, p) }
+        if (!stopRequested) store.save(store.get(id)!!.copy(installed = true))
+    }
+
     fun send(text: String) = send(text.toByteArray())
     fun send(bytes: ByteArray) { writer.execute { runCatching { input?.apply { write(bytes); flush() } } } }
 
     /** Asks the guest to power off, then forces it if it has not stopped in time. */
     fun shutDown() {
-        val wasRunning = phase.value is Phase.Running && store.get(id)?.source == Source.ALPINE
+        val machine = store.get(id); val wasRunning = phase.value is Phase.Running && machine?.managed == true
         phaseState.value = Phase.Stopping; stopRequested = true
-        if (wasRunning) send("\u0003\npoweroff\n") else forceStop()
-        thread { Thread.sleep(10_000); if (phaseState.value is Phase.Stopping) forceStop() }
+        if (wasRunning) send("\u0003\n${if (machine.distro != null) "sudo " else ""}poweroff\n") else forceStop()
+        thread { Thread.sleep(if (machine?.distro != null) 30_000 else 10_000); if (phaseState.value is Phase.Stopping) forceStop() }
     }
     fun restart() { restart = true; shutDown() }
     fun applyForwards() { if (vm != null) store.get(id)?.let { m -> thread { forwarder.update(if (m.network) m.forwards else emptyList(), m.lan) } } }
@@ -112,7 +120,16 @@ class VmSession(private val context: Context, private val store: MachineStore, p
             }
         }
         if (install) image.addDisk(Disk.RODisk(alpine.iso.path))
-        machine.drives.forEach { val path = store.file(id, it.file).path; image.addDisk(if (it.readOnly) Disk.RODisk(path) else Disk.RWDisk(path)) }
+        val drives = if (machine.source == Source.UEFI) Boot.order(machine.drives) { store.file(id, it.file) } else machine.drives
+        if (machine.source == Source.UEFI) drives.firstOrNull()?.let { first ->
+            log.add("starting from ${first.label}")
+            if (!first.readOnly) runCatching { if (Boot.repair(store.file(id, first.file))) log.add("copied its boot loader to the standard place") }.onFailure { log.add("boot loader check failed: $it") }
+        }
+        val disks = drives.map { val path = store.file(id, it.file).path; if (it.readOnly) Disk.RODisk(path) else Disk.RWDisk(path) }
+        // Second place, where U-Boot does not look for systems.
+        val seed = machine.distro?.let { distro -> store.file(id, "seed.iso").also { it.writeBytes(distro.seed("vessel", System.currentTimeMillis() / 1000)) }.let { Disk.RODisk(it.path) } }
+        (disks.take(1) + listOfNotNull(seed) + disks.drop(1)).forEach { image.addDisk(it) }
+        if (machine.share != Share.NONE && !install) if (Share.allowed) runCatching { machine.share.attach(image) }.onFailure { log.add("phone storage is not available: $it") } else log.add("phone storage is not shared: Vessel may not access all files")
         image.useNetwork(machine.network && !install)
         // Always attached: without a GPU, Android switches to a reduced crosvm that has no network support.
         image.setGpuConfig(

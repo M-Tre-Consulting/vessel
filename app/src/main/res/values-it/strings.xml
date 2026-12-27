@@ -1,4 +1,16 @@
 <resources>
+    <string name="downloading">Download di %1$s</string>
+    <string name="distro_text">Il sistema %1$s completo. Scarica circa %2$d MB per ogni macchina e si configura da solo al primo avvio.</string>
+    <string name="boot_order">Ordine di avvio</string>
+    <string name="boot_order_text">La macchina si avvia dal primo disco che contiene un sistema.</string>
+    <string name="move_up">Sposta su %1$s</string>
+    <string name="phone_storage">Memoria del telefono</string>
+    <string name="downloads">Download</string>
+    <string name="all_storage">Tutto</string>
+    <string name="share_text">La macchina trova i tuoi file in %1$s. Sono aperti in sola lettura, ma un amministratore della macchina può cambiarlo.</string>
+    <string name="share_manual">Esegui questo nella macchina: %1$s</string>
+    <string name="allow_files">Consenti l’accesso ai file</string>
+    <string name="allow_files_text">Android lo richiede prima che una macchina possa vedere i tuoi file</string>
     <string name="eject_text">Rimuovi una ISO dopo aver installato il sistema per liberare spazio.</string>
     <string name="starting_desktop">Avvio del desktop</string>
     <string name="internet">Accesso a Internet</string>

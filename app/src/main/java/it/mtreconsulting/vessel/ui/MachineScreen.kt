@@ -148,7 +148,7 @@ import kotlinx.coroutines.withContext
             Phase.Stopped -> {
                 val network = when { !machine.network -> str(R.string.off); machine.forwards.isEmpty() -> str(R.string.on); else -> machine.forwards.map { f -> Service.of(f)?.let { str(it.label) } ?: "${f.host}" }.joinToString() }
                 val rows = listOf(
-                    Triple(R.drawable.ic_computer, str(R.string.system), machine.source.label()), Triple(R.drawable.ic_memory, str(R.string.memory), memoryLabel(machine.memoryMib)),
+                    Triple(R.drawable.ic_computer, str(R.string.system), machine.distro?.let { str(it.label) } ?: machine.source.label()), Triple(R.drawable.ic_memory, str(R.string.memory), memoryLabel(machine.memoryMib)),
                     Triple(R.drawable.ic_developer_board, str(R.string.processor), str(if (machine.allCores) R.string.all_cores else R.string.one_core)),
                     Triple(R.drawable.ic_hard_drive, str(R.string.drives), machine.drives.map { if (it.sizeGib > 0) "${it.label} ${str(R.string.gigabytes, it.sizeGib)}" else it.label }.joinToString().ifEmpty { str(R.string.none) }),
                     Triple(R.drawable.ic_lan, str(R.string.network), network),
@@ -176,7 +176,7 @@ import kotlinx.coroutines.withContext
 private sealed interface Link { data object Opening : Link; data class Open(val client: RfbClient) : Link; data class Closed(val password: Boolean, val message: String?) : Link }
 
 @Composable private fun DesktopPane(session: VmSession, machine: Machine, full: Boolean, wide: Boolean, onSink: (KeySink) -> Unit, onControls: () -> Unit, onFull: (Boolean) -> Unit, onInstall: () -> Unit) {
-    val context = LocalContext.current; val res = LocalResources.current; val prefs by Settings.prefs.collectAsState(); val alpine = machine.source == Source.ALPINE
+    val context = LocalContext.current; val res = LocalResources.current; val prefs by Settings.prefs.collectAsState(); val alpine = machine.managed
     var link by remember { mutableStateOf<Link>(if (alpine) Link.Opening else Link.Closed(false, null)) }
     var attempt by remember { mutableIntStateOf(0) }
     var port by rememberSaveable { mutableStateOf("5900") }; var password by remember { mutableStateOf("") }
@@ -239,7 +239,7 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
 /** Everything you can do to a running machine, one tap away from both the terminal and the desktop. */
 @Composable private fun Controls(session: VmSession, machine: Machine, desktop: Boolean, onClose: () -> Unit, onEdit: () -> Unit, onFull: () -> Unit, onSsh: () -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     val context = LocalContext.current; val prefs by Settings.prefs.collectAsState(); val awake by Machines.awake.collectAsState()
-    val graceful = machine.source == Source.ALPINE
+    val graceful = machine.managed
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(24.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             val tall = Modifier.weight(1f).heightIn(ButtonDefaults.MediumContainerHeight); val shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight)
@@ -254,12 +254,16 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
             else { action(R.drawable.ic_content_paste, s[6]) { context.clipboard()?.let { session.terminal.emulator.paste(it) }; onClose() }; action(R.drawable.ic_content_copy, s[7]) { context.copy(session.terminal.emulator.screen.transcriptText); onClose() } }
             action(R.drawable.ic_edit, s[2], onClick = onEdit)
         }
+        if (machine.share != Share.NONE) {
+            val title = str(R.string.phone_storage); val text = if (machine.managed) Share.MOUNT else str(R.string.share_manual, Share.COMMAND); val copyLabel = str(R.string.copy)
+            Rows { if (machine.managed) fact(R.drawable.ic_folder, title, text) else action(R.drawable.ic_folder, title, text, { Icon(painterResource(R.drawable.ic_content_copy), copyLabel) }) { context.copy(Share.COMMAND) } }
+        }
         if (machine.network) Section(str(R.string.connections)) {
             val host = remember(machine.lan) { hostAddress(machine.lan) }; val copyLabel = str(R.string.copy); val none = str(R.string.no_ports); val add = str(R.string.add_port); val ssh = str(R.string.ssh_setup); val sshText = str(R.string.ssh_setup_text)
             val labels = machine.forwards.map { f -> Service.of(f)?.let { str(it.label) } ?: str(R.string.port_pair, f.host, f.guest) }
             Rows {
                 machine.forwards.forEachIndexed { i, f ->
-                    val address = f.address(host); val web = address.startsWith("http")
+                    val address = f.address(host, machine.user); val web = address.startsWith("http")
                     action(Service.of(f)?.icon ?: R.drawable.ic_lan, labels[i], address, { Icon(painterResource(if (web) R.drawable.ic_open_in_new else R.drawable.ic_content_copy), copyLabel) }) { if (web) context.browse(address) else context.copy(address) }
                 }
                 if (machine.forwards.isEmpty()) action(R.drawable.ic_add, add, none, onClick = onEdit)

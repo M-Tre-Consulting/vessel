@@ -17,6 +17,7 @@ data class Machine(
     val source: Source = Source.ALPINE,
     val memoryMib: Int = 2048,
     val allCores: Boolean = true,
+    /** For [Source.UEFI], also the order to look for a system in. */
     val drives: List<Drive> = listOf(Drive("disk.img", "System", sizeGib = 16)),
     val network: Boolean = true,
     val palette: String = "Tide",
@@ -26,12 +27,19 @@ data class Machine(
     val forwards: List<Forward> = emptyList(),
     /** Forwarded ports answer on the local network, not only on the phone itself. */
     val lan: Boolean = false,
+    /** Set if Vessel installs this distribution by itself. Alpine has its own [source]. */
+    val distro: Distro? = null,
+    val share: Share = Share.NONE,
 ) {
+    /** Vessel set this system up, so it knows how to talk to it. */
+    val managed get() = source == Source.ALPINE || distro != null
+    val user get() = if (distro != null) "user" else "root"
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("source", source.name).put("memoryMib", memoryMib).put("allCores", allCores)
         .put("drives", JSONArray(drives.map { JSONObject().put("file", it.file).put("label", it.label).put("readOnly", it.readOnly).put("sizeGib", it.sizeGib) }))
         .put("network", network).put("palette", palette).put("installed", installed).put("kernelParams", kernelParams)
-        .put("forwards", JSONArray(forwards.map { JSONObject().put("host", it.host).put("guest", it.guest) })).put("lan", lan)
+        .put("forwards", JSONArray(forwards.map { JSONObject().put("host", it.host).put("guest", it.guest) })).put("lan", lan).put("distro", distro?.name ?: "").put("share", share.name)
 
     companion object {
         fun fromJson(j: JSONObject): Machine {
@@ -41,7 +49,7 @@ data class Machine(
                 (0 until drives.length()).map { i -> drives.getJSONObject(i).let { Drive(it.getString("file"), it.getString("label"), it.getBoolean("readOnly"), it.getInt("sizeGib")) } },
                 j.getBoolean("network"), j.getString("palette"), j.getBoolean("installed"), j.getString("kernelParams"),
                 j.getJSONArray("forwards").let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { Forward(it.getInt("host"), it.getInt("guest")) } } },
-                j.optBoolean("lan"),
+                j.optBoolean("lan"), Distro.entries.find { it.name == j.optString("distro") }, Share.entries.find { it.name == j.optString("share") } ?: Share.NONE,
             )
         }
     }

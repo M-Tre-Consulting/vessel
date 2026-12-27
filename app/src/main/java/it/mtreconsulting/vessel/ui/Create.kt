@@ -3,7 +3,9 @@
 package it.mtreconsulting.vessel.ui
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +42,8 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
     val context = LocalContext.current; val res = LocalResources.current; val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var source by remember { mutableStateOf(Source.ALPINE) }
+    var distro by remember { mutableStateOf<Distro?>(null) }
+    var share by remember { mutableStateOf(Share.NONE) }
     var palette by remember { mutableStateOf(Palette.entries[Machines.store.machines.value.size % Palette.entries.size]) }
     var memory by remember { mutableIntStateOf(2048) }
     var allCores by remember { mutableStateOf(true) }
@@ -55,7 +59,7 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
     var error by remember { mutableStateOf<String?>(null) }
 
     val ready = copying == null && when (source) { Source.ALPINE -> true; Source.UEFI -> media.isNotEmpty(); Source.KERNEL -> kernel != null }
-    val defaultName = when (source) { Source.ALPINE -> str(R.string.alpine); Source.UEFI -> media.firstOrNull()?.name?.substringBeforeLast('.') ?: str(R.string.machine); Source.KERNEL -> str(R.string.source_kernel_short) }
+    val defaultName = when (source) { Source.ALPINE -> str(distro?.label ?: R.string.alpine); Source.UEFI -> media.firstOrNull()?.name?.substringBeforeLast('.') ?: str(R.string.machine); Source.KERNEL -> str(R.string.source_kernel_short) }
 
     fun create() {
         val id = UUID.randomUUID().toString().take(8)
@@ -74,10 +78,12 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
                             val buffer = ByteArray(1 shl 18)
                             while (true) { ensureActive(); val n = from.read(buffer); if (n < 0) break; to.write(buffer, 0, n); done += n; copying = (done.toFloat() / total).coerceAtMost(1f) }
                         } }
+                        val copy = Machines.store.file(id, file)
+                        if (Qcow2.isQcow2(copy)) { val raw = Machines.store.file(id, "$file.raw"); Qcow2.toRaw(copy, raw) { copying = it }; if (!raw.renameTo(copy)) throw IOException(res.getString(R.string.error_create)) }
                     }
-                    // The firmware tries drives in order. The new disk goes first, so once a system is installed it wins over the ISO.
+                    // An empty disk is skipped, so the ISO starts until a system is installed. Then the disk wins.
                     val drives = (if (disk > 0) listOf(Drive("disk.img", res.getString(R.string.system), sizeGib = disk)) else emptyList()) + imports.map { (p, file, iso) -> Drive(file, p.name, readOnly = iso) }
-                    Machines.store.save(Machine(id, name.trim().ifEmpty { defaultName }, source, memory, allCores, drives, network, palette.name, kernelParams = params.trim(), forwards = forwards, lan = lan))
+                    Machines.store.save(Machine(id, name.trim().ifEmpty { defaultName }, if (source == Source.ALPINE && distro != null) Source.UEFI else source, memory, allCores, drives, network, palette.name, kernelParams = params.trim(), forwards = forwards, lan = lan, distro = distro.takeIf { source == Source.ALPINE }, share = share))
                 }
                 onCreated(id)
             } catch (e: Exception) {
@@ -100,11 +106,14 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
         }) {
             Identity(name, defaultName, palette, Phase.Stopped, { name = it }) { palette = it }
             Section(str(R.string.system)) {
-                Choice(listOf(Source.ALPINE to str(R.string.alpine), Source.UEFI to str(R.string.source_iso), Source.KERNEL to str(R.string.source_kernel_short)), source) { source = it }
+                Choice(listOf(Source.ALPINE to str(R.string.source_linux), Source.UEFI to str(R.string.source_iso), Source.KERNEL to str(R.string.source_kernel_short)), source) { source = it }
                 AnimatedContent(source, label = "source") { s ->
                     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                         when (s) {
-                            Source.ALPINE -> Note(str(R.string.alpine_text))
+                            Source.ALPINE -> {
+                                Choice(listOf<Pair<Distro?, String>>(null to str(R.string.alpine)) + Distro.entries.map { it to str(it.label) }, distro) { distro = it }
+                                Note(distro?.let { str(R.string.distro_text, str(it.label), it.downloadMb) } ?: str(R.string.alpine_text))
+                            }
                             Source.UEFI -> Note(str(R.string.uefi_text))
                             Source.KERNEL -> {
                                 Note(str(R.string.kernel_text))
@@ -122,6 +131,7 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
             Hardware(memory, allCores, { memory = it }) { allCores = it }
             Section(str(R.string.new_disk)) { Choice(listOf(8, 16, 32, 64).map { it to str(R.string.gigabytes, it) } + if (source == Source.ALPINE) emptyList() else listOf(0 to str(R.string.none)), disk) { disk = it }; Note(str(R.string.disk_text)) }
             Devices(network, forwards, lan, { network = it }) { f, l -> forwards = f; lan = l }
+            PhoneStorage(share) { share = it }
         }
     }
 }
@@ -139,7 +149,9 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
             if (phase.active) Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.large) { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_info); Text(str(R.string.edit_running)) } }
             Hardware(m.memoryMib, m.allCores, { m = m.copy(memoryMib = it) }) { m = m.copy(allCores = it) }
             Devices(m.network, m.forwards, m.lan, { m = m.copy(network = it) }) { f, lan -> m = m.copy(forwards = f, lan = lan) }
-            val media = m.drives.filter { it.readOnly }
+            PhoneStorage(m.share) { m = m.copy(share = it) }
+            if (m.source == Source.UEFI && m.distro == null && m.drives.isNotEmpty()) BootOrder(m.drives) { m = m.copy(drives = it) }
+            val media = if (m.source == Source.UEFI) emptyList() else m.drives.filter { it.readOnly }
             if (media.isNotEmpty()) Section(str(R.string.drives)) {
                 val type = str(R.string.iso_file)
                 Rows { media.forEach { d -> fact(R.drawable.ic_hard_drive, d.label, type) { IconBtn(R.drawable.ic_close, str(R.string.remove, d.label)) { m = m.copy(drives = m.drives - d) } } } }
@@ -172,6 +184,38 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
         Rows { toggle(R.drawable.ic_lan, texts[0], texts[1], network, onNetwork) }
     }
     AnimatedVisibility(network) { Section(str(R.string.ports)) { Note(str(R.string.ports_text)); PortsEditor(forwards, lan, onPorts) } }
+}
+
+/** Drives in the order they are tried. Drives without a system are skipped. */
+@Composable private fun BootOrder(drives: List<Drive>, onChange: (List<Drive>) -> Unit) = Section(str(R.string.boot_order)) {
+    val iso = str(R.string.iso_file)
+    Rows {
+        drives.forEachIndexed { i, d -> row { shapes -> key(d.file) {
+            SegmentedListItem(
+                shapes = shapes, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                leadingContent = { Text(str(R.string.position, i + 1), style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.primary) },
+                supportingContent = { Text(if (d.readOnly) iso else if (d.sizeGib > 0) str(R.string.gigabytes, d.sizeGib) else str(R.string.disk_file)) },
+                trailingContent = { Row {
+                    if (i > 0) IconBtn(R.drawable.ic_arrow_upward, str(R.string.move_up, d.label)) { onChange(drives.toMutableList().apply { add(i - 1, removeAt(i)) }) }
+                    if (d.readOnly) IconBtn(R.drawable.ic_close, str(R.string.remove, d.label)) { onChange(drives - d) }
+                } },
+            ) { Text(d.label) }
+        } } }
+    }
+    Note(str(R.string.boot_order_text)); if (drives.any { it.readOnly }) Note(str(R.string.eject_text))
+}
+
+@Composable private fun PhoneStorage(share: Share, onChange: (Share) -> Unit) = Section(str(R.string.phone_storage)) {
+    val context = LocalContext.current; var allowed by remember { mutableStateOf(Share.allowed) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { allowed = Share.allowed }
+    fun request() = ask.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
+    Choice(listOf(Share.NONE to str(R.string.off), Share.DOWNLOADS to str(R.string.downloads), Share.ALL to str(R.string.all_storage)), share) { onChange(it); if (it != Share.NONE && !allowed) request() }
+    AnimatedVisibility(share != Share.NONE) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Note(str(R.string.share_text, Share.MOUNT))
+            if (!allowed) { val title = str(R.string.allow_files); val text = str(R.string.allow_files_text); Rows { action(R.drawable.ic_lock, title, text, onClick = ::request) } }
+        }
+    }
 }
 
 @Composable private fun FileRow(label: String, pick: Pick?, onPick: (Pick?) -> Unit) {

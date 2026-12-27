@@ -4,6 +4,10 @@ public class VirtualMachineCustomImageConfig {
         public static Disk RWDisk(String path) { throw new RuntimeException("stub"); }
         public static Disk RODisk(String path) { throw new RuntimeException("stub"); }
     }
+    public static final class SharedPath {
+        public SharedPath(String path, int hostUid, int hostGid, int guestUid, int guestGid, int mask, String tag, String socket, String socketPath) { throw new RuntimeException("stub"); }
+        public SharedPath(String path, int hostUid, int hostGid, int guestUid, int guestGid, int mask, String tag, String socket, boolean appDomain, String socketPath) { throw new RuntimeException("stub"); }
+    }
     public static final class GpuConfig {
         public static class Builder {
             public Builder setBackend(String v) { throw new RuntimeException("stub"); }
@@ -22,6 +26,7 @@ public class VirtualMachineCustomImageConfig {
         public Builder setInitrdPath(String v) { throw new RuntimeException("stub"); }
         public Builder setBootloaderPath(String v) { throw new RuntimeException("stub"); }
         public Builder addDisk(Disk v) { throw new RuntimeException("stub"); }
+        public Builder addSharedPath(SharedPath v) { throw new RuntimeException("stub"); }
         public Builder addParam(String v) { throw new RuntimeException("stub"); }
         public Builder setGpuConfig(GpuConfig v) { throw new RuntimeException("stub"); }
         public Builder useNetwork(boolean v) { throw new RuntimeException("stub"); }

@@ -1,4 +1,16 @@
 <resources>
+    <string name="downloading">%1$s wird geladen</string>
+    <string name="distro_text">Das vollständige %1$s-System. Lädt etwa %2$d MB pro Maschine und richtet sich beim ersten Start selbst ein.</string>
+    <string name="boot_order">Startreihenfolge</string>
+    <string name="boot_order_text">Die Maschine startet vom ersten Laufwerk, auf dem ein System ist.</string>
+    <string name="move_up">%1$s nach oben</string>
+    <string name="phone_storage">Telefonspeicher</string>
+    <string name="downloads">Downloads</string>
+    <string name="all_storage">Alles</string>
+    <string name="share_text">Die Maschine findet deine Dateien unter %1$s. Sie sind schreibgeschützt eingebunden, ein Administrator in der Maschine kann das aber ändern.</string>
+    <string name="share_manual">Führe das in der Maschine aus: %1$s</string>
+    <string name="allow_files">Dateizugriff erlauben</string>
+    <string name="allow_files_text">Android verlangt das, bevor eine Maschine deine Dateien sehen kann</string>
     <string name="eject_text">Entferne eine ISO nach der Installation des Systems, um Platz freizugeben.</string>
     <string name="starting_desktop">Desktop wird gestartet</string>
     <string name="internet">Internetzugang</string>
