@@ -71,7 +71,7 @@ class TerminalView(context: Context, private val host: TerminalHost) : View(cont
         // A serial console cannot tell the guest about new sizes, so rows only grow. The keyboard pans the view instead.
         if (w != oldW) measure()
         val columns = if (serial) 80 else max(20, (w / cellW).toInt()); val rows = max(8, (h / cellH).toInt())
-        if (w > 0 && h > 0 && (!sized || columns != emulator.mColumns || rows > emulator.mRows)) { emulator.resize(columns, rows); sized = true }
+        if (w > 0 && h > 0 && (!sized || columns != emulator.mColumns || rows > emulator.mRows || host.onResize != null && rows != emulator.mRows)) { host.resize(columns, rows); sized = true }
         invalidate()
     }
     override fun onTouchEvent(event: MotionEvent) = gestures.onTouchEvent(event)

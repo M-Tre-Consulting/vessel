@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -22,20 +23,27 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.lifecycleScope
 import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.Settings
 import it.mtreconsulting.vessel.vm.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable fun MachineScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit, onLog: () -> Unit) {
+@Composable fun MachineScreen(id: String, onBack: () -> Unit, onEdit: () -> Unit, onLog: () -> Unit, onBackup: () -> Unit) {
     val machines by Machines.store.machines.collectAsState()
     // Keep the last known machine while the screen animates away after a delete.
     var kept by remember { mutableStateOf<Machine?>(null) }
@@ -49,6 +57,8 @@ import kotlinx.coroutines.withContext
     // Output reached the console, so there is something to see even before the machine reports ready.
     var output by remember { mutableStateOf(session.terminal.emulator.cursorRow > 0) }
     LaunchedEffect(phase) { if (phase is Phase.Booting) { output = false; while (!output) { delay(150); output = session.terminal.emulator.cursorRow > 0 } } }
+    val usage by session.usage.collectAsState()
+    if (phase is Phase.Running && machine.managed) LifecycleStartEffect(id) { val job = lifecycleScope.launch { session.watch() }; onStopOrDispose { job.cancel() } }
     val live = phase is Phase.Running || phase is Phase.Booting && output
     LaunchedEffect(live) { if (!live) { full = false; controls = false } }
     // A phone on its side has little height to give away.
@@ -106,16 +116,16 @@ import kotlinx.coroutines.withContext
                     },
                 ) { page ->
                     when (page) {
-                        0 -> Overview(machine, phase, onLog) { Machines.start(id) }
+                        0 -> Overview(machine, phase, onLog, onBackup, { session.shutDown() }) { Machines.start(id) }
                         1 -> Console(session, machine, wide) { sink = it }
-                        else -> DesktopPane(session, machine, full, wide, { sink = it }, onControls = { controls = true }, onFull = { full = it }) { session.send("vessel-desktop\n"); desktop = false }
+                        else -> DesktopPane(session, machine, full, wide, { sink = it }, onControls = { controls = true }, onFull = { full = it }) { session.show("vessel-desktop"); desktop = false }
                     }
                 }
             }
             if (rail && right) side()
             }
         }
-        if (controls) Controls(session, machine, desktop, onClose = { controls = false }, onEdit = { controls = false; onEdit() }, onFull = { controls = false; full = true }) { controls = false; desktop = false; session.send("vessel-ssh\n") }
+        if (controls) Controls(session, machine, usage, desktop, onClose = { controls = false }, onEdit = { controls = false; onEdit() }, onFull = { controls = false; full = true }) { controls = false; desktop = false; session.show("vessel-ssh") }
         if (confirm) AlertDialog(
             onDismissRequest = { confirm = false }, icon = { Glyph(R.drawable.ic_delete) },
             title = { Text(str(R.string.delete_title, machine.name)) }, text = { Text(str(R.string.delete_text)) },
@@ -133,18 +143,14 @@ import kotlinx.coroutines.withContext
     }
 }
 
-@Composable private fun Overview(machine: Machine, phase: Phase, onLog: () -> Unit, onStart: () -> Unit) = Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+@Composable private fun Overview(machine: Machine, phase: Phase, onLog: () -> Unit, onBackup: () -> Unit, onCancel: () -> Unit, onStart: () -> Unit) = Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
         StateShape(phase, 208.dp, Modifier.padding(vertical = 24.dp))
         when (phase) {
-            is Phase.Preparing -> {
-                Text(phase.step, style = MaterialTheme.typography.headlineSmallEmphasized)
-                val p = phase.progress
-                if (p != null) LinearWavyProgressIndicator({ p }, Modifier.padding(24.dp).fillMaxWidth()) else LinearWavyProgressIndicator(Modifier.padding(24.dp).fillMaxWidth())
-            }
+            is Phase.Preparing -> Box(Modifier.padding(horizontal = 24.dp)) { Working(phase, onCancel) }
             Phase.Installing -> { Text(str(R.string.installing_alpine), style = MaterialTheme.typography.headlineSmallEmphasized); Note(str(R.string.installing_text), Modifier.padding(top = 8.dp)) }
             Phase.Booting, Phase.Stopping, Phase.Running -> Text(phase.label(), style = MaterialTheme.typography.headlineSmallEmphasized)
-            is Phase.Failed -> { Text(phase.label(), style = MaterialTheme.typography.headlineSmallEmphasized); Text(phase.message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center); FilledTonalButton(onClick = onLog, shapes = ButtonDefaults.shapes()) { Text(str(R.string.show_log)) } }
+            is Phase.Failed -> { Text(phase.label(), style = MaterialTheme.typography.headlineSmallEmphasized); Text(phase.message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center); FilledTonalButton(onClick = onLog, shapes = ButtonDefaults.shapes()) { Text(str(R.string.show_log)) }; TextButton(onClick = onBackup, shapes = ButtonDefaults.shapes()) { Text(str(R.string.backup)) } }
             Phase.Stopped -> {
                 val network = when { !machine.network -> str(R.string.off); machine.forwards.isEmpty() -> str(R.string.on); else -> machine.forwards.map { f -> Service.of(f)?.let { str(it.label) } ?: "${f.host}" }.joinToString() }
                 val rows = listOf(
@@ -154,7 +160,8 @@ import kotlinx.coroutines.withContext
                     Triple(R.drawable.ic_lan, str(R.string.network), network),
                 )
                 val log = str(R.string.log); val logText = str(R.string.log_text); val hasLog = remember(machine.id) { Machines.session(machine.id).logFile.exists() }
-                Box(Modifier.padding(bottom = 16.dp)) { Rows { rows.forEach { (icon, label, value) -> fact(icon, label, value) }; if (hasLog) action(R.drawable.ic_article, log, logText, onClick = onLog) } }
+                val backup = str(R.string.backup); val backupText = str(R.string.backup_text)
+                Box(Modifier.padding(bottom = 16.dp)) { Rows { rows.forEach { (icon, label, value) -> fact(icon, label, value) }; action(R.drawable.ic_history, backup, backupText, onClick = onBackup); if (hasLog) action(R.drawable.ic_article, log, logText, onClick = onLog) } }
             }
         }
     }
@@ -167,9 +174,18 @@ import kotlinx.coroutines.withContext
     val colors = MaterialTheme.colorScheme; val prefs by Settings.prefs.collectAsState()
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var mods by remember { mutableStateOf(false to false) }
-    AndroidView({ TerminalView(it, session.terminal).also { v -> if (!machine.managed) v.serial = true; v.onMods = { c, a -> mods = c to a }; view = v; onSink(v) } }, Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 6.dp)) {
-        it.background = colors.surface.toArgb(); it.foreground = colors.onSurface.toArgb(); it.cursor = colors.primary.toArgb(); it.fontSize = prefs.fontSize; it.invalidate()
+    val shells by session.shells.collectAsState(); val selected by session.selected.collectAsState(); val usage by session.usage.collectAsState()
+    if (shells.isNotEmpty() || usage != null && !wide) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        (listOf<Shell?>(null) + shells).forEach { shell ->
+            val number = shell?.number ?: 1; val name = str(R.string.terminal_number, number)
+            ToggleButton(shell === selected, { session.select(shell) }, Modifier.heightIn(40.dp).semantics { contentDescription = name; role = Role.Tab }, contentPadding = PaddingValues(horizontal = 16.dp)) { Text(str(R.string.position, number)) }
+        }
+        if (usage != null) IconBtn(R.drawable.ic_add, str(R.string.new_terminal)) { session.openShell() }
+        selected?.let { s -> IconBtn(R.drawable.ic_close, str(R.string.close_terminal, s.number)) { s.close() } }
     }
+    key(selected) { AndroidView({ TerminalView(it, selected?.terminal ?: session.terminal).also { v -> if (!machine.managed) v.serial = true; v.onMods = { c, a -> mods = c to a }; view = v; onSink(v) } }, Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 6.dp)) {
+        it.background = colors.surface.toArgb(); it.foreground = colors.onSurface.toArgb(); it.cursor = colors.primary.toArgb(); it.fontSize = prefs.fontSize; it.invalidate()
+    } }
     KeyStrip(view, mods.first, mods.second, desktop = false, compact = wide)
 }
 
@@ -196,6 +212,8 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
     when (val l = link) {
         Link.Opening -> Box(Modifier.fillMaxSize(), Alignment.Center) { ContainedLoadingIndicator(Modifier.size(80.dp)) }
         is Link.Open -> Column(Modifier.fillMaxSize()) {
+            // The desktop may get its sound later than its picture, so keep trying.
+            if (alpine && prefs.sound) LaunchedEffect(l) { while (true) { val sound = withContext(Dispatchers.IO) { session.openSound() }; try { while (sound?.playing == true) delay(1000) } finally { sound?.close() }; delay(4000) } }
             var view by remember(l) { mutableStateOf<DesktopView?>(null) }; var mods by remember { mutableStateOf(false to false) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 key(l) { AndroidView({ DesktopView(it, l.client).also { v -> v.contentDescription = res.getString(R.string.screen); v.onMods = { c, a -> mods = c to a }; view = v; onSink(v) } }, Modifier.fillMaxSize().clipToBounds()) { it.desktopScale = prefs.desktopScale; it.trackpad = prefs.trackpad } }
@@ -237,7 +255,7 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
 }
 
 /** Everything you can do to a running machine, one tap away from both the terminal and the desktop. */
-@Composable private fun Controls(session: VmSession, machine: Machine, desktop: Boolean, onClose: () -> Unit, onEdit: () -> Unit, onFull: () -> Unit, onSsh: () -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+@Composable private fun Controls(session: VmSession, machine: Machine, usage: Usage?, desktop: Boolean, onClose: () -> Unit, onEdit: () -> Unit, onFull: () -> Unit, onSsh: () -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     val context = LocalContext.current; val prefs by Settings.prefs.collectAsState(); val awake by Machines.awake.collectAsState()
     val graceful = machine.managed
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(24.dp)) {
@@ -247,11 +265,13 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
             Button(onClick = { onClose(); session.shutDown() }, shapes = shapes, modifier = tall, contentPadding = PaddingValues(12.dp)) { Glyph(R.drawable.ic_power_settings_new); Spacer(Modifier.width(8.dp)); Text(str(if (graceful) R.string.shut_down else R.string.power_off), maxLines = 1) }
         }
         if (!graceful) Note(str(R.string.power_off_text))
+        usage?.let { UsageRow(it) }
+        val terminal = (session.selected.collectAsState().value?.terminal ?: session.terminal).emulator; val newTerminal = str(R.string.new_terminal); val sound = str(R.string.sound); val soundText = str(R.string.sound_text)
         val s = listOf(R.string.keep_awake, R.string.keep_awake_text, R.string.edit_machine, R.string.full_screen, R.string.trackpad, R.string.trackpad_text, R.string.paste, R.string.copy_output, R.string.force_off, R.string.force_off_text).map { str(it) }
         Rows {
             toggle(R.drawable.ic_coffee, s[0], s[1], awake) { Machines.setAwake(it) }
-            if (desktop) { toggle(R.drawable.ic_mouse, s[4], s[5], prefs.trackpad) { on -> Settings.update { copy(trackpad = on) } }; action(R.drawable.ic_fullscreen, s[3], onClick = onFull) }
-            else { action(R.drawable.ic_content_paste, s[6]) { context.clipboard()?.let { session.terminal.emulator.paste(it) }; onClose() }; action(R.drawable.ic_content_copy, s[7]) { context.copy(session.terminal.emulator.screen.transcriptText); onClose() } }
+            if (desktop) { toggle(R.drawable.ic_mouse, s[4], s[5], prefs.trackpad) { on -> Settings.update { copy(trackpad = on) } }; if (graceful) toggle(R.drawable.ic_volume_up, sound, soundText, prefs.sound) { on -> Settings.update { copy(sound = on) } }; action(R.drawable.ic_fullscreen, s[3], onClick = onFull) }
+            else { if (usage != null) action(R.drawable.ic_terminal, newTerminal) { session.openShell(); onClose() }; action(R.drawable.ic_content_paste, s[6]) { context.clipboard()?.let { terminal.paste(it) }; onClose() }; action(R.drawable.ic_content_copy, s[7]) { context.copy(terminal.screen.transcriptText); onClose() } }
             action(R.drawable.ic_edit, s[2], onClick = onEdit)
         }
         if (machine.share != Share.NONE) {

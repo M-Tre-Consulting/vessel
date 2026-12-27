@@ -17,12 +17,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.lifecycleScope
 import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.Updates
 import it.mtreconsulting.vessel.vm.Machine
 import it.mtreconsulting.vessel.vm.Machines
 import it.mtreconsulting.vessel.vm.Phase
 import it.mtreconsulting.vessel.vm.Source
+import kotlinx.coroutines.launch
 
 @Composable fun Phase.label() = when (this) {
     Phase.Stopped -> str(R.string.state_off); is Phase.Preparing -> step; Phase.Installing -> str(R.string.state_installing); Phase.Booting -> str(R.string.state_starting)
@@ -61,13 +64,16 @@ import it.mtreconsulting.vessel.vm.Source
     val session = remember(machine.id) { Machines.session(machine.id) }
     val phase by session.phase.collectAsState()
     Card(onClick = onOpen, modifier = modifier.fillMaxWidth().container(machine.id, 28.dp), shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        val usage by session.usage.collectAsState()
+        if (phase is Phase.Running && machine.managed) LifecycleStartEffect(machine.id) { val job = lifecycleScope.launch { session.watch() }; onStopOrDispose { job.cancel() } }
         Row(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             StateShape(phase, 72.dp)
             Column(Modifier.weight(1f)) {
                 Text(machine.name, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (phase is Phase.Stopped) "${machine.source.label()} · ${memoryLabel(machine.memoryMib)}" else phase.label(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (phase is Phase.Stopped) "${machine.distro?.let { str(it.label) } ?: machine.source.label()} · ${memoryLabel(machine.memoryMib)}" else phase.label(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!phase.active) FilledIconButton(onClick = { Machines.start(machine.id) }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(56.dp)) { Icon(painterResource(R.drawable.ic_play_arrow), str(R.string.start_name, machine.name)) }
         }
+        AnimatedVisibility(usage != null) { usage?.let { UsageRow(it, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) } }
     }
 }

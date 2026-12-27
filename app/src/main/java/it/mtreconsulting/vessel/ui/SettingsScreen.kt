@@ -27,6 +27,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Year
 
+private fun android.content.Context.addTile() = getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(it.mtreconsulting.vessel.MachineTile.component(this), getString(R.string.app_name), android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_vessel), mainExecutor) { }
+
 const val SITE = "https://mtre-consulting.it"
 
 @Composable private fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -49,8 +51,8 @@ const val SITE = "https://mtre-consulting.it"
         Choice(listOf(0 to str(R.string.theme_system), 1 to str(R.string.theme_light), 2 to str(R.string.theme_dark)), prefs.dark) { Settings.update { copy(dark = it) } }
     }
     Section(str(R.string.running_machines)) {
-        val t = listOf(R.string.keep_awake_default, R.string.keep_awake_default_text, R.string.battery).map { str(it) }; val state = str(if (battery) R.string.battery_ok else R.string.battery_text)
-        Rows { toggle(R.drawable.ic_coffee, t[0], t[1], prefs.keepAwake) { Settings.update { copy(keepAwake = it) } }; action(R.drawable.ic_battery_full, t[2], state) { if (!battery) context.askBattery() } }
+        val t = listOf(R.string.keep_awake_default, R.string.keep_awake_default_text, R.string.battery, R.string.tile, R.string.tile_text).map { str(it) }; val state = str(if (battery) R.string.battery_ok else R.string.battery_text)
+        Rows { toggle(R.drawable.ic_coffee, t[0], t[1], prefs.keepAwake) { Settings.update { copy(keepAwake = it) } }; action(R.drawable.ic_battery_full, t[2], state) { if (!battery) context.askBattery() }; action(R.drawable.ic_bolt, t[3], t[4]) { context.addTile() } }
     }
     Section(str(R.string.terminal_text_size)) { TextSizeChoice() }
     Section(str(R.string.desktop_size)) {
@@ -77,7 +79,7 @@ const val SITE = "https://mtre-consulting.it"
 private val TOPICS = listOf(
     Triple(R.drawable.ic_play_arrow, R.string.guide_first, R.string.guide_first_text), Triple(R.drawable.ic_desktop_windows, R.string.guide_desktop, R.string.guide_desktop_text),
     Triple(R.drawable.ic_key, R.string.guide_ssh, R.string.guide_ssh_text), Triple(R.drawable.ic_lan, R.string.guide_ports, R.string.guide_ports_text),
-    Triple(R.drawable.ic_hard_drive, R.string.guide_iso, R.string.guide_iso_text), Triple(R.drawable.ic_computer, R.string.guide_windows, R.string.guide_windows_text),
+    Triple(R.drawable.ic_hard_drive, R.string.guide_iso, R.string.guide_iso_text), Triple(R.drawable.ic_history, R.string.guide_backup, R.string.guide_backup_text), Triple(R.drawable.ic_computer, R.string.guide_windows, R.string.guide_windows_text),
     Triple(R.drawable.ic_touch_app, R.string.guide_gestures, R.string.guide_gestures_text), Triple(R.drawable.ic_coffee, R.string.guide_awake, R.string.guide_awake_text),
 )
 @Composable fun GuideScreen(onBack: () -> Unit) = Page(str(R.string.guide), onBack) {

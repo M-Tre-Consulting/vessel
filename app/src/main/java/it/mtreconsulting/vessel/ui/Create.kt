@@ -23,11 +23,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import it.mtreconsulting.vessel.BootReceiver
+import it.mtreconsulting.vessel.QuickStart
 import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.vm.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -44,6 +47,7 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
     var source by remember { mutableStateOf(Source.ALPINE) }
     var distro by remember { mutableStateOf<Distro?>(null) }
     var share by remember { mutableStateOf(Share.NONE) }
+    var preset by remember { mutableStateOf<Preset?>(null) }
     var palette by remember { mutableStateOf(Palette.entries[Machines.store.machines.value.size % Palette.entries.size]) }
     var memory by remember { mutableIntStateOf(2048) }
     var allCores by remember { mutableStateOf(true) }
@@ -83,7 +87,7 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
                     }
                     // An empty disk is skipped, so the ISO starts until a system is installed. Then the disk wins.
                     val drives = (if (disk > 0) listOf(Drive("disk.img", res.getString(R.string.system), sizeGib = disk)) else emptyList()) + imports.map { (p, file, iso) -> Drive(file, p.name, readOnly = iso) }
-                    Machines.store.save(Machine(id, name.trim().ifEmpty { defaultName }, if (source == Source.ALPINE && distro != null) Source.UEFI else source, memory, allCores, drives, network, palette.name, kernelParams = params.trim(), forwards = forwards, lan = lan, distro = distro.takeIf { source == Source.ALPINE }, share = share))
+                    Machines.store.save(Machine(id, name.trim().ifEmpty { defaultName }, if (source == Source.ALPINE && distro != null) Source.UEFI else source, memory, allCores, drives, network, palette.name, kernelParams = params.trim(), forwards = forwards, lan = lan, distro = distro.takeIf { source == Source.ALPINE }, share = share, preset = preset.takeIf { source == Source.ALPINE && network }))
                 }
                 onCreated(id)
             } catch (e: Exception) {
@@ -93,6 +97,27 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
             } finally { copying = null }
         }
     }
+
+    /** Runs like [create], but everything about the machine comes from the file. */
+    fun import(uri: Uri) = scope.launch {
+        error = null; copying = 0f
+        try {
+            val pick = context.pick(uri)
+            val id = withContext(Dispatchers.IO) {
+                val input = context.contentResolver.openInputStream(uri) ?: throw IOException(res.getString(R.string.error_open, pick.name)); var done = 0L
+                Machines.store.import(object : java.io.FilterInputStream(input) {
+                    private fun count(n: Int) = n.also { ensureActive(); if (it > 0) { done += it; copying = (done.toFloat() / pick.size.coerceAtLeast(1)).coerceAtMost(1f) } }
+                    override fun read() = super.read().also { count(1) }
+                    override fun read(b: ByteArray, off: Int, len: Int) = count(super.read(b, off, len))
+                }.also { stream -> coroutineContext.job.invokeOnCompletion { stream.close() } })
+            }
+            onCreated(id)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            error = if (e is Backup.NotABackup || e is java.io.EOFException || e is java.util.zip.ZipException) res.getString(R.string.error_backup) else e.message ?: res.getString(R.string.error_create)
+        } finally { copying = null }
+    }
+    val backup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { import(it) } }
 
     MachineTheme(palette) {
         Form(str(R.string.new_machine), onClose, Modifier.container(NEW, 28.dp), bottom = {
@@ -128,10 +153,19 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
                     }
                 }
             }
+            AnimatedVisibility(source == Source.ALPINE && network) { Section(str(R.string.preset)) {
+                Choice(listOf<Pair<Preset?, String>>(null to str(R.string.none)) + Preset.entries.map { it to str(it.label()) }, preset) { new ->
+                    // Each preset brings the connection it needs and takes it away again.
+                    preset?.forward?.let { forwards = forwards - it }; preset = new; new?.forward?.let { f -> if (forwards.none { it.host == f.host }) forwards = forwards + f }
+                }
+                Note(str(preset?.text() ?: R.string.preset_text))
+            } }
             Hardware(memory, allCores, { memory = it }) { allCores = it }
             Section(str(R.string.new_disk)) { Choice(listOf(8, 16, 32, 64).map { it to str(R.string.gigabytes, it) } + if (source == Source.ALPINE) emptyList() else listOf(0 to str(R.string.none)), disk) { disk = it }; Note(str(R.string.disk_text)) }
             Devices(network, forwards, lan, { network = it }) { f, l -> forwards = f; lan = l }
             PhoneStorage(share) { share = it }
+            val importTitle = str(R.string.import_machine); val importText = str(R.string.import_text)
+            Rows { action(R.drawable.ic_upload_file, importTitle, importText) { if (copying == null) backup.launch(arrayOf("*/*")) } }
         }
     }
 }
@@ -140,14 +174,26 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
 @Composable fun EditScreen(id: String, onClose: () -> Unit) {
     val original = remember { Machines.store.get(id) } ?: return
     var m by remember { mutableStateOf(original) }
+    val context = LocalContext.current
     val phase by remember { Machines.session(id) }.phase.collectAsState()
     MachineTheme(Palette.of(m.palette)) {
         Form(str(R.string.edit_machine), onClose, bottom = {
-            Button(onClick = { Machines.update(m.copy(name = m.name.trim().ifEmpty { original.name }, installed = Machines.store.get(id)?.installed ?: m.installed)); onClose() }, enabled = m != original, shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight), modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight)) { Text(str(R.string.save), style = MaterialTheme.typography.titleMediumEmphasized) }
+            Button(onClick = { Machines.update(m.copy(name = m.name.trim().ifEmpty { original.name }, installed = Machines.store.get(id)?.installed ?: m.installed, preset = Machines.store.get(id)?.preset)); onClose() }, enabled = m != original, shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight), modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight)) { Text(str(R.string.save), style = MaterialTheme.typography.titleMediumEmphasized) }
         }) {
             Identity(m.name, original.name, Palette.of(m.palette), phase, { m = m.copy(name = it) }) { m = m.copy(palette = it.name) }
             if (phase.active) Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.large) { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_info); Text(str(R.string.edit_running)) } }
             Hardware(m.memoryMib, m.allCores, { m = m.copy(memoryMib = it) }) { m = m.copy(allCores = it) }
+            original.drives.find { !it.readOnly && it.sizeGib > 0 }?.let { disk ->
+                Section(str(R.string.disk_size)) {
+                    val sizes = listOf(disk.sizeGib) + listOf(8, 16, 32, 64, 128, 256).filter { it > disk.sizeGib }.take(3)
+                    Choice(sizes.map { it to str(R.string.gigabytes, it) }, m.drives.first { it.file == disk.file }.sizeGib) { size -> m = m.copy(drives = m.drives.map { if (it.file == disk.file) it.copy(sizeGib = size) else it }) }
+                    Note(str(if (m.managed) R.string.disk_size_text else R.string.disk_size_manual))
+                }
+            }
+            Section(str(R.string.quick_start)) {
+                val t = listOf(R.string.autostart, R.string.autostart_text, R.string.pin, R.string.pin_text).map { str(it) }
+                Rows { toggle(R.drawable.ic_bolt, t[0], t[1], m.autostart) { m = m.copy(autostart = it); if (it) BootReceiver.isNew(context) }; action(R.drawable.ic_add_to_home_screen, t[2], t[3]) { QuickStart.pin(context, original) } }
+            }
             Devices(m.network, m.forwards, m.lan, { m = m.copy(network = it) }) { f, lan -> m = m.copy(forwards = f, lan = lan) }
             PhoneStorage(m.share) { m = m.copy(share = it) }
             if (m.source == Source.UEFI && m.distro == null && m.drives.isNotEmpty()) BootOrder(m.drives) { m = m.copy(drives = it) }
@@ -161,6 +207,9 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
         }
     }
 }
+
+private fun Preset.label() = when (this) { Preset.DOCKER -> R.string.preset_docker; Preset.WEB -> R.string.preset_web; Preset.SERVER -> R.string.preset_server }
+private fun Preset.text() = when (this) { Preset.DOCKER -> R.string.preset_docker_text; Preset.WEB -> R.string.preset_web_text; Preset.SERVER -> R.string.preset_server_text }
 
 /** Page frame for create and edit. While the keyboard is open the button makes room, so the focused field stays in view. */
 @Composable private fun Form(title: String, onClose: () -> Unit, modifier: Modifier = Modifier, bottom: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) = Scaffold(

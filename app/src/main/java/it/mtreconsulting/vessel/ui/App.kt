@@ -35,7 +35,8 @@ const val GUIDE = "guide"
 const val LEGAL = "legal"
 private const val EDIT = "edit:"
 private const val LOG = "log:"
-private fun parent(screen: String) = when { screen == GUIDE || screen == LEGAL -> SETTINGS; screen.startsWith(EDIT) -> screen.removePrefix(EDIT); screen.startsWith(LOG) -> screen.removePrefix(LOG); else -> HOME }
+private const val BACKUP = "backup:"
+private fun parent(screen: String) = when { screen == GUIDE || screen == LEGAL -> SETTINGS; screen.startsWith(EDIT) -> screen.removePrefix(EDIT); screen.startsWith(LOG) -> screen.removePrefix(LOG); screen.startsWith(BACKUP) -> screen.removePrefix(BACKUP); else -> HOME }
 
 val LocalShared = compositionLocalOf<SharedTransitionScope?> { null }
 val LocalScreen = compositionLocalOf<AnimatedVisibilityScope?> { null }
@@ -54,8 +55,9 @@ fun Modifier.container(key: String, corner: Dp): Modifier = composed {
     }
 }
 
-@Composable fun VesselApp(first: String = HOME) = VesselTheme {
+@Composable fun VesselApp(first: String = HOME, request: String? = null, onRequestDone: () -> Unit = {}) = VesselTheme {
     var screen by rememberSaveable { mutableStateOf(first) }
+    LaunchedEffect(request) { if (request != null) { screen = request; onRequestDone() } }
     val state = remember { SeekableTransitionState(screen) }
     LaunchedEffect(screen) { if (state.currentState != screen || state.targetState != screen) state.animateTo(screen) }
     PredictiveBackHandler(screen != HOME) { events ->
@@ -75,7 +77,7 @@ fun Modifier.container(key: String, corner: Dp): Modifier = composed {
                         SETTINGS -> SettingsScreen(onBack = { screen = HOME }, onOpen = { screen = it })
                         GUIDE -> GuideScreen { screen = SETTINGS }
                         LEGAL -> LegalScreen { screen = SETTINGS }
-                        else -> if (target.startsWith(LOG)) LogScreen(target.removePrefix(LOG)) { screen = parent(target) } else if (target.startsWith(EDIT)) EditScreen(target.removePrefix(EDIT)) { screen = parent(target) } else MachineScreen(target, onBack = { screen = HOME }, onEdit = { screen = EDIT + target }, onLog = { screen = LOG + target })
+                        else -> if (target.startsWith(BACKUP)) BackupScreen(target.removePrefix(BACKUP)) { screen = parent(target) } else if (target.startsWith(LOG)) LogScreen(target.removePrefix(LOG)) { screen = parent(target) } else if (target.startsWith(EDIT)) EditScreen(target.removePrefix(EDIT)) { screen = parent(target) } else MachineScreen(target, onBack = { screen = HOME }, onEdit = { screen = EDIT + target }, onLog = { screen = LOG + target }, onBackup = { screen = BACKUP + target })
                     }
                 }
             }

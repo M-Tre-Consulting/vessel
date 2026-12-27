@@ -10,7 +10,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import it.mtreconsulting.vessel.R
+import it.mtreconsulting.vessel.vm.Usage
 
 @Composable fun str(id: Int, vararg args: Any) = stringResource(id, *args)
 
@@ -37,6 +40,18 @@ fun Context.browse(url: String) { runCatching { startActivity(Intent(Intent.ACTI
 @Composable fun Section(title: String, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { Text(title, style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.primary); content() }
 @Composable fun Note(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** How much a machine uses, as three small bars. */
+@Composable fun UsageRow(usage: Usage, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+    fun part(a: Long, b: Long) = if (b > 0) (a.toFloat() / b).coerceIn(0f, 1f) else 0f
+    listOf(R.string.usage_processor to usage.cpu, R.string.memory to part(usage.memory, usage.memoryTotal), R.string.usage_disk to part(usage.disk, usage.diskTotal)).forEach { (label, value) ->
+        val shown by animateFloatAsState(value, MaterialTheme.motionScheme.slowSpatialSpec(), label = "usage"); val text = str(R.string.percent, Math.round(value * 100))
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text(str(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1); Text(text, style = MaterialTheme.typography.labelMedium) }
+            LinearProgressIndicator({ shown.coerceIn(0f, 1f) }, Modifier.fillMaxWidth(), color = if (value > .9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        }
+    }
+}
 
 /** One choice from a few, as a connected button group. */
 @Composable fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
