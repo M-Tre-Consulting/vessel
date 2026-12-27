@@ -197,7 +197,7 @@
     <string name="setup_welcome_text">Vessel ejecuta sistemas completos a toda velocidad, junto a Android. Sin root.</string>
     <string name="by_company">de M-Tre Consulting</string>
     <string name="setup_systems">Trae cualquier sistema</string>
-    <string name="setup_systems_text">Alpine Linux está listo en un minuto. También puedes partir de una ISO ARM64, una imagen de disco o tu propio kernel.</string>
+    <string name="setup_systems_text">Alpine, Debian, Ubuntu y Fedora se configuran solos. También puedes partir de una ISO ARM64, una imagen de disco o tu propio kernel.</string>
     <string name="setup_control">Todo a mano</string>
     <string name="setup_control_text">Arriba cambias entre terminal y pantalla. El botón de controles tiene encendido, pantalla completa, pegar y más.</string>
     <string name="setup_connect">Conéctate desde donde quieras</string>

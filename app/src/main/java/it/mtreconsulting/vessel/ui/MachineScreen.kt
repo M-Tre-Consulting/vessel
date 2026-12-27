@@ -167,7 +167,7 @@ import kotlinx.coroutines.withContext
     val colors = MaterialTheme.colorScheme; val prefs by Settings.prefs.collectAsState()
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var mods by remember { mutableStateOf(false to false) }
-    AndroidView({ TerminalView(it, session.terminal).also { v -> if (machine.source != Source.ALPINE) v.serial = true; v.onMods = { c, a -> mods = c to a }; view = v; onSink(v) } }, Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 6.dp)) {
+    AndroidView({ TerminalView(it, session.terminal).also { v -> if (!machine.managed) v.serial = true; v.onMods = { c, a -> mods = c to a }; view = v; onSink(v) } }, Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 6.dp)) {
         it.background = colors.surface.toArgb(); it.foreground = colors.onSurface.toArgb(); it.cursor = colors.primary.toArgb(); it.fontSize = prefs.fontSize; it.invalidate()
     }
     KeyStrip(view, mods.first, mods.second, desktop = false, compact = wide)

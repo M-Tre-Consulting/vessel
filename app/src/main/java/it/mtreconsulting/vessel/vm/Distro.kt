@@ -89,7 +89,7 @@ enum class Distro(val label: Int, private val base: String, private val file: St
                     local old rows cols
                     old=${'$'}(stty -g); stty raw -echo min 0 time 5
                     printf '\0337\033[r\033[999;999H\033[6n\0338'
-                    IFS='[;' read -r -d R _ rows cols
+                    IFS='[;' read -r -t 2 -d R _ rows cols
                     stty "${'$'}old"
                     [ -n "${'$'}cols" ] && stty rows "${'$'}rows" cols "${'$'}cols"
                 }
