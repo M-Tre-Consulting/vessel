@@ -13,8 +13,9 @@ Vessel runs Linux and other ARM64 systems next to Android, using the phone's own
 
 ## What it does
 
-- **Alpine Linux in one tap.** Vessel downloads it, installs it and logs you in.
-- **Your own systems.** Boot ARM64 ISOs and raw disk images through UEFI, or start a kernel directly.
+- **Linux in one tap.** Choose Alpine, Debian, Ubuntu or Fedora. Vessel downloads the official image, checks it, sets it up and logs you in.
+- **Your own systems.** Boot ARM64 ISOs, raw and qcow2 disk images through UEFI, or start a kernel directly. You choose the boot order.
+- **Phone storage.** Let a machine read your Downloads folder or all your files.
 - **A desktop.** Install XFCE from the Screen tab, or connect to a VNC server in any machine. Tap, drag, scroll, zoom, or use it as a trackpad.
 - **Connections.** SSH, remote desktop, VNC, web or any other port, on the phone only or open to your Wi-Fi.
 - **Keeps running.** A switch in the app and in the notification keeps the phone awake for your machines.
@@ -35,12 +36,22 @@ adb shell pm grant it.mtreconsulting.vessel android.permission.USE_CUSTOM_VIRTUA
 adb shell pm grant it.mtreconsulting.vessel android.permission.MANAGE_VIRTUAL_MACHINE
 ```
 
+## Phone storage
+
+Turn it on in the machine's settings and allow access to files when Android asks. Machines that Vessel sets up show the files in `/mnt/android`. In other systems, or in Alpine machines made with version 0.1.0, run this as root:
+
+```sh
+mkdir -p /mnt/android && mount -t virtiofs -o ro android /mnt/android
+```
+
+The files are opened read-only. An administrator inside the machine can change that, so share your files only with systems you trust.
+
 ## Limits
 
 - **ARM64 only.** x86 systems do not run.
 - **Installers must work in a text console.** Android does not give apps a display for their machines, so graphical installers and live desktops cannot be seen. Install a server or text edition, then add a desktop and a VNC server. Debian 13 netinst with XFCE and TigerVNC is tested.
 - **Windows does not run.** It needs ACPI and a display, and Android offers neither to these machines.
-- **No hardware clock.** Alpine is taken care of. In other systems install a time service, such as `systemd-timesyncd` in Debian.
+- **No hardware clock.** The systems Vessel sets up are taken care of. In others install a time service, such as `systemd-timesyncd` in Debian.
 - **GPU acceleration is experimental.** Vulkan programs can use the phone's GPU through Mesa's gfxstream driver, which Debian 13 includes. Pictures can show streaks.
 - Vessel uses a hidden Android API. A system update can break it.
 
