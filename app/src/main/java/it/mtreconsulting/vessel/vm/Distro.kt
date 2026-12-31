@@ -72,7 +72,7 @@ enum class Distro(val label: Int, private val base: String, private val file: St
         file("/etc/systemd/system/serial-getty@ttyS0.service.d/vessel.conf", LOGIN)
         file("/etc/profile.d/vessel.sh", PROFILE)
         append("runcmd:\n")
-        append("  - [sh, -c, 'mkdir -p ${Share.MOUNT}; echo \"${Share.TAG} ${Share.MOUNT} virtiofs ro,nofail 0 0\" >> /etc/fstab; systemctl daemon-reload; mount ${Share.MOUNT} || true']\n")
+        append("  - [sh, -c, 'mkdir -p ${Share.MOUNT}; grep -qs \" ${Share.MOUNT} \" /etc/fstab || echo \"${Share.TAG} ${Share.MOUNT} virtiofs ro,noauto,nofail 0 0\" >> /etc/fstab; systemctl daemon-reload']\n")
         append("  - [sh, -c, 'systemctl enable serial-getty@ttyS0; systemctl restart serial-getty@ttyS0']\n")
     }
 
@@ -98,7 +98,9 @@ enum class Distro(val label: Int, private val base: String, private val file: St
             fi
         """
         const val TOOLS = "mkdir -p /run/vessel-cd; mount -o ro /dev/disk/by-label/cidata /run/vessel-cd; tar -xzf /run/vessel-cd/tools.tgz -C /; umount /run/vessel-cd; " +
-            "command -v restorecon && restorecon -R /usr/local/bin /etc/systemd/system; systemctl daemon-reload; systemctl enable vesseld; systemctl start --no-block vesseld"
+            "sed -i 's| virtiofs ro,nofail | virtiofs ro,noauto,nofail |' /etc/fstab 2>/dev/null || true; " +
+            "mkdir -p ${Share.MOUNT}; modprobe -q virtiofs 2>/dev/null || true; mountpoint -q ${Share.MOUNT} || mount -t virtiofs -o ro ${Share.TAG} ${Share.MOUNT} 2>/dev/null || true; " +
+            "command -v restorecon && restorecon -R /usr/local/bin /etc/systemd/system; systemctl daemon-reload; systemctl reset-failed mnt-android.mount 2>/dev/null || true; systemctl enable vesseld; systemctl start --no-block vesseld"
     }
 }
 
