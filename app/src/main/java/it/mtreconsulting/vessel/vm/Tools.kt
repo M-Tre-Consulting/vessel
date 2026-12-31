@@ -27,9 +27,10 @@ object Tools {
     }.build()
 
     /** For Alpine: added to its initramfs, which copies them to the disk. */
-    fun initramfs(read: (String) -> ByteArray): ByteArray = Cpio().apply {
+    fun initramfs(read: (String) -> ByteArray, sshKey: String = ""): ByteArray = Cpio().apply {
         listOf("init", "copy").forEach { file("vessel/$it", read("alpine/$it"), EXECUTABLE) }
         files(COMMON + HELPER + (SHARED + "vesseld.init" + "vessel-desktop.init").map { "alpine/$it" }, "usr/bin", read).forEach { (path, file) -> file("vessel/root/$path", file.first, EXECUTABLE) }
+        SshKey.normalize(sshKey).takeIf { it.isNotEmpty() }?.let { file("vessel/ssh_key", "$it\n".toByteArray(), READABLE) }
     }.build()
 
     /** The helper is built with the app and lies next to its libraries, although it runs in the machines. */

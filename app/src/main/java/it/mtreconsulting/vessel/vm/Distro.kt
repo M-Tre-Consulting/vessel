@@ -55,16 +55,18 @@ enum class Distro(val label: Int, private val base: String, private val file: St
     }
 
     /** A CD labelled "cidata", where cloud-init looks for its settings at every start. [tools] is what [Tools.archive] made. */
-    fun seed(host: String, now: Long, tools: ByteArray): ByteArray =
-        isoImage("cidata", mapOf("meta-data" to "instance-id: vessel\nlocal-hostname: $host\n".toByteArray(), "user-data" to userData(now).toByteArray(), "tools.tgz" to tools))
+    fun seed(host: String, now: Long, tools: ByteArray, sshKey: String = ""): ByteArray =
+        isoImage("cidata", mapOf("meta-data" to "instance-id: vessel\nlocal-hostname: $host\n".toByteArray(), "user-data" to userData(now, sshKey).toByteArray(), "tools.tgz" to tools))
 
-    private fun userData(now: Long) = buildString {
+    private fun userData(now: Long, sshKey: String) = buildString {
         append("#cloud-config\n")
         // The machine has no clock. Close enough is fine for the first downloads, then the system's time service takes over.
         append("bootcmd:\n  - [sh, -c, '[ \$(date +%s) -ge $now ] || date -s @$now']\n")
         // Unlike the rest, these commands run at every start. That keeps our programs up to date.
         append("  - [sh, -c, '$TOOLS']\n")
         append("users:\n  - name: user\n    groups: [$admins, video, render, audio]\n    sudo: 'ALL=(ALL) NOPASSWD:ALL'\n    shell: /bin/bash\n    lock_passwd: true\n")
+        val key = SshKey.normalize(sshKey)
+        if (key.isNotEmpty()) append("    ssh_authorized_keys:\n      - '${key.replace("'", "''")}'\n")
         append("package_update: false\npackage_upgrade: false\nwrite_files:\n")
         fun file(path: String, text: String, mode: String = "0644") { append("  - path: $path\n    permissions: '$mode'\n    content: |\n"); text.trimIndent().lines().forEach { append(if (it.isEmpty()) "\n" else "      $it\n") } }
         file("/etc/systemd/system/serial-getty@ttyS0.service.d/vessel.conf", LOGIN)

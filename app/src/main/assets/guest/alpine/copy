@@ -2,3 +2,14 @@
 # Called with the machine's disk, just before the system starts from it.
 /bin/busybox cp -a /vessel/root/. "$1/"
 /bin/busybox ln -sf /etc/init.d/vesseld "$1/etc/runlevels/default/vesseld"
+if [ -s /vessel/ssh_key ]; then
+    /bin/busybox mkdir -p "$1/root/.ssh" "$1/etc/ssh/sshd_config.d"
+    /bin/busybox chmod 700 "$1/root/.ssh"
+    key="$(/bin/busybox cat /vessel/ssh_key)"
+    if ! /bin/busybox grep -Fq "$key" "$1/root/.ssh/authorized_keys" 2>/dev/null; then
+        printf '%s\n' "$key" >> "$1/root/.ssh/authorized_keys"
+    fi
+    /bin/busybox chmod 600 "$1/root/.ssh/authorized_keys"
+    [ -e "$1/etc/ssh/sshd_config.d/vessel.conf" ] || printf 'PermitRootLogin prohibit-password\n' > "$1/etc/ssh/sshd_config.d/vessel.conf"
+    /bin/busybox ln -sf /etc/init.d/sshd "$1/etc/runlevels/default/sshd"
+fi

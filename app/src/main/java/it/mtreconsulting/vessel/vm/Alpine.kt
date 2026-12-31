@@ -2,6 +2,7 @@ package it.mtreconsulting.vessel.vm
 
 import android.content.Context
 import it.mtreconsulting.vessel.R
+import it.mtreconsulting.vessel.Settings
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -14,8 +15,8 @@ class Alpine(private val context: Context, private val dir: File) {
     val kernel get() = File(dir, "kernel-$VERSION")
     val initrd get() = File(dir, "initrd-$VERSION")
     val installerInitrd get() = File(dir, "installer-$VERSION-$OVERLAY")
-    /** [initrd] with our tools. Made again whenever the app was updated. */
-    val startInitrd get() = File(dir, "start-$VERSION-${context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime}")
+    /** [initrd] with our tools. Made again whenever the app was updated or the SSH key changed. */
+    val startInitrd get() = File(dir, "start-$VERSION-${context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime}-${Settings.prefs.value.sshKey.hashCode()}")
     val ready get() = iso.exists() && kernel.exists() && initrd.exists() && installerInitrd.exists() && startInitrd.exists()
 
     fun prepare(onProgress: (String, Float?) -> Unit) {
@@ -27,7 +28,7 @@ class Alpine(private val context: Context, private val dir: File) {
             if (!initrd.exists()) atomic(initrd) { it.write(image.read("boot", "initramf")) }
         }
         append(installerInitrd) { Cpio().file("vessel.apkovl.tar.gz", overlay()).build() }
-        append(startInitrd) { Tools.initramfs(Tools.reader(context)) }
+        append(startInitrd) { Tools.initramfs(Tools.reader(context), Settings.prefs.value.sshKey) }
         val current = listOf(installerInitrd, startInitrd)
         dir.listFiles()?.filter { it !in current && (it.name.startsWith("installer-") || it.name.startsWith("start-")) }?.forEach { it.delete() }
     }

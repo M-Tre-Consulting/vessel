@@ -8,6 +8,7 @@ import it.mtreconsulting.vessel.vm.Preset
 import it.mtreconsulting.vessel.vm.RfbClient
 import it.mtreconsulting.vessel.vm.Share
 import it.mtreconsulting.vessel.vm.Source
+import it.mtreconsulting.vessel.vm.SshKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,5 +25,13 @@ class VesselTest {
     @Test fun versions() {
         assertTrue(Updates.newer("0.10.0", "0.9.9")); assertTrue(Updates.newer("1.0", "0.9.9"))
         assertFalse(Updates.newer("0.1.0", "0.1.0")); assertFalse(Updates.newer("0.1", "0.1.0"))
+    }
+    @Test fun sshKeyGenerationAndValidation() {
+        val (pub, priv) = SshKey.generate("test")
+        assertTrue(pub.startsWith("ssh-ed25519 "))
+        assertTrue(pub.endsWith(" test"))
+        assertTrue(SshKey.isValid(pub))
+        assertTrue(priv.startsWith("-----BEGIN OPENSSH PRIVATE KEY-----"))
+        assertFalse(SshKey.isValid("not-a-key"))
     }
 }

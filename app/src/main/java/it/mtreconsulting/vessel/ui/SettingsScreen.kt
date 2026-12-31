@@ -1,6 +1,8 @@
 package it.mtreconsulting.vessel.ui
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -23,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.Settings
 import it.mtreconsulting.vessel.Updates
+import it.mtreconsulting.vessel.vm.SshKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Year
@@ -54,6 +57,7 @@ const val SITE = "https://mtre-consulting.it"
         val t = listOf(R.string.keep_awake_default, R.string.keep_awake_default_text, R.string.battery, R.string.tile, R.string.tile_text).map { str(it) }; val state = str(if (battery) R.string.battery_ok else R.string.battery_text)
         Rows { toggle(R.drawable.ic_coffee, t[0], t[1], prefs.keepAwake) { Settings.update { copy(keepAwake = it) } }; action(R.drawable.ic_battery_full, t[2], state) { if (!battery) context.askBattery() }; action(R.drawable.ic_bolt, t[3], t[4]) { context.addTile() } }
     }
+    SshKeySection()
     Section(str(R.string.terminal_text_size)) { TextSizeChoice() }
     Section(str(R.string.desktop_size)) {
         DesktopSizeChoice(); val a = str(R.string.trackpad); val b = str(R.string.trackpad_text)
@@ -73,6 +77,45 @@ const val SITE = "https://mtre-consulting.it"
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Row(Modifier.clip(MaterialTheme.shapes.small).clickable { context.browse(SITE) }.heightIn(48.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Image(painterResource(R.drawable.mtre_logo), null, Modifier.size(20.dp)); Text(str(R.string.company), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Box(Modifier.clip(MaterialTheme.shapes.small).clickable { onOpen(LEGAL) }.heightIn(48.dp).padding(horizontal = 8.dp), Alignment.Center) { Text(str(R.string.copyright_year, "${Year.now()}"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable private fun SshKeySection() {
+    val context = LocalContext.current; val prefs by Settings.prefs.collectAsState()
+    var edit by remember { mutableStateOf(false) }; var draft by remember { mutableStateOf("") }; var privateKey by remember { mutableStateOf<String?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { runCatching { context.contentResolver.openInputStream(it)?.bufferedReader()?.readText() }.getOrNull()?.let { text -> draft = SshKey.normalize(text) } }
+    }
+    val savePrivate = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let { u -> privateKey?.let { key -> runCatching { context.contentResolver.openOutputStream(u)?.use { it.write(key.toByteArray()) } } } }
+    }
+    Section(str(R.string.ssh_key)) {
+        val summary = SshKey.summary(prefs.sshKey).ifEmpty { str(R.string.ssh_key_none) }
+        val title = str(R.string.ssh_key_public)
+        Rows { action(R.drawable.ic_key, title, summary) { draft = prefs.sshKey; edit = true } }
+        Note(str(R.string.ssh_key_text))
+    }
+    if (edit) AlertDialog(
+        onDismissRequest = { edit = false }, icon = { Glyph(R.drawable.ic_key) }, title = { Text(str(R.string.ssh_key)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), label = { Text(str(R.string.ssh_key_public)) }, placeholder = { Text("ssh-ed25519 AAAA...") }, minLines = 2, maxLines = 4, isError = draft.isNotBlank() && !SshKey.isValid(draft), shape = MaterialTheme.shapes.large)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { pick.launch(arrayOf("*/*")) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f)) { Text(str(R.string.ssh_key_import), maxLines = 1) }
+                    FilledTonalButton(onClick = { val (pub, priv) = SshKey.generate(); draft = pub; privateKey = priv }, shapes = ButtonDefaults.shapes(), modifier = Modifier.weight(1f)) { Text(str(R.string.ssh_key_generate), maxLines = 1) }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { Settings.update { copy(sshKey = SshKey.normalize(draft)) }; edit = false }, enabled = draft.isBlank() || SshKey.isValid(draft), shapes = ButtonDefaults.shapes()) { Text(str(R.string.save)) } },
+        dismissButton = { TextButton(onClick = { edit = false }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.cancel)) } },
+    )
+    privateKey?.let { priv ->
+        AlertDialog(
+            onDismissRequest = { privateKey = null }, icon = { Glyph(R.drawable.ic_key) }, title = { Text(str(R.string.ssh_key_private_title)) },
+            text = { Text(str(R.string.ssh_key_private_text)) },
+            confirmButton = { Button(onClick = { savePrivate.launch("id_ed25519") }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.ssh_key_save_private)) } },
+            dismissButton = { TextButton(onClick = { context.copy(priv); privateKey = null }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.copy)) } },
+        )
     }
 }
 
