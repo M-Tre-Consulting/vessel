@@ -35,9 +35,14 @@ class MachineStore(context: Context) {
     }
 
     /** A copy of the writable disks. [id] is the time it was made. */
-    data class Snapshot(val id: Long, val size: Long)
+    data class Snapshot(val id: Long, val size: Long, val name: String = "")
     private fun snapshots(id: String) = File(dir(id), "snapshots")
-    fun listSnapshots(id: String): List<Snapshot> = snapshots(id).listFiles().orEmpty().mapNotNull { f -> f.name.toLongOrNull()?.let { time -> Snapshot(time, f.listFiles().orEmpty().sumOf(Backup::used)) } }.sortedByDescending { it.id }
+    fun listSnapshots(id: String): List<Snapshot> = snapshots(id).listFiles().orEmpty().mapNotNull { f ->
+        f.name.toLongOrNull()?.let { time ->
+            val label = File(f, LABEL).takeIf { it.exists() }?.runCatching { readText().trim() }?.getOrDefault("").orEmpty()
+            Snapshot(time, f.listFiles().orEmpty().filter { it.name != LABEL }.sumOf(Backup::used), label)
+        }
+    }.sortedByDescending { it.id }
     fun deleteSnapshot(id: String, snapshot: Long) { File(snapshots(id), "$snapshot").deleteRecursively() }
     private fun disks(machine: Machine) = machine.drives.filter { !it.readOnly }.map { it.file }
 
@@ -48,9 +53,13 @@ class MachineStore(context: Context) {
     }
     class NoSpace : java.io.IOException()
 
-    fun takeSnapshot(id: String, onProgress: (Float) -> Unit) {
+    fun takeSnapshot(id: String, name: String = "", onProgress: (Float) -> Unit) {
         val target = File(snapshots(id), "${System.currentTimeMillis()}"); val part = File(target.path + PART)
-        try { part.mkdirs(); copyAll(disks(get(id)!!).map { file(id, it) to File(part, it) }.filter { it.first.exists() }, onProgress); if (!part.renameTo(target)) throw java.io.IOException(target.name) }
+        try {
+            part.mkdirs(); copyAll(disks(get(id)!!).map { file(id, it) to File(part, it) }.filter { it.first.exists() }, onProgress)
+            name.trim().take(60).takeIf { it.isNotEmpty() }?.let { File(part, LABEL).writeText(it) }
+            if (!part.renameTo(target)) throw java.io.IOException(target.name)
+        }
         finally { part.deleteRecursively() }
     }
     /** The disks are replaced only once all copies are complete. */
@@ -96,5 +105,5 @@ class MachineStore(context: Context) {
         (dir.listFiles().orEmpty().toList() + File(dir, "snapshots").listFiles().orEmpty()).filter { it.name.endsWith(PART) || it.name.endsWith(".download") }.forEach { it.deleteRecursively() }
         runCatching { Machine.fromJson(JSONObject(AtomicFile(File(dir, "machine.json")).readFully().decodeToString())) }.getOrNull()
     }.sortedBy { it.name.lowercase() }
-    private companion object { const val PART = ".part" }
+    private companion object { const val PART = ".part"; const val LABEL = "label.txt" }
 }

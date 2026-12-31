@@ -30,6 +30,7 @@ import java.util.Date
     var changes by remember { mutableIntStateOf(0) }
     LaunchedEffect(phase.active, changes) { snapshots = withContext(Dispatchers.IO) { Machines.store.listSnapshots(id) } }
     var restore by remember { mutableStateOf<MachineStore.Snapshot?>(null) }; var delete by remember { mutableStateOf<MachineStore.Snapshot?>(null) }
+    var taking by remember { mutableStateOf(false) }; var label by remember { mutableStateOf("") }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> uri?.let { Machines.export(id, it) } }
     val format = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     val idle = !phase.active; val ready = machine.installed || !machine.managed
@@ -44,12 +45,14 @@ import java.util.Date
                     Note(str(R.string.snapshots_text))
                     val title = str(R.string.restore_name)
                     if (snapshots.isNotEmpty()) Rows { snapshots.forEach { s ->
-                        action(R.drawable.ic_history, format.format(Date(s.id)), Formatter.formatShortFileSize(context, s.size), {
-                            IconBtn(R.drawable.ic_delete, str(R.string.delete_snapshot, format.format(Date(s.id)))) { delete = s }
+                        val date = format.format(Date(s.id)); val size = Formatter.formatShortFileSize(context, s.size)
+                        val titleText = s.name.ifEmpty { date }; val subText = if (s.name.isNotEmpty()) "$date · $size" else size
+                        action(R.drawable.ic_history, titleText, subText, {
+                            IconBtn(R.drawable.ic_delete, str(R.string.delete_snapshot, titleText)) { delete = s }
                         }) { if (idle) restore = s }
                     } }
                     if (snapshots.isNotEmpty()) Note(title)
-                    Button(onClick = { Machines.takeSnapshot(id) }, enabled = idle && ready, shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight), modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight)) {
+                    Button(onClick = { label = ""; taking = true }, enabled = idle && ready, shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight), modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight)) {
                         Glyph(R.drawable.ic_photo_camera); Spacer(Modifier.width(8.dp)); Text(str(R.string.take_snapshot), style = MaterialTheme.typography.titleMediumEmphasized)
                     }
                 }
@@ -63,8 +66,14 @@ import java.util.Date
                 }
             }
         }
-        restore?.let { s -> Confirm(R.drawable.ic_history, str(R.string.restore_title), str(R.string.restore_text, format.format(Date(s.id))), str(R.string.restore), { restore = null }) { Machines.restoreSnapshot(id, s.id) } }
-        delete?.let { s -> Confirm(R.drawable.ic_delete, str(R.string.delete_snapshot_title), str(R.string.delete_snapshot_text, format.format(Date(s.id))), str(R.string.delete), { delete = null }) { scope.launch { withContext(Dispatchers.IO) { Machines.store.deleteSnapshot(id, s.id) }; changes++ } } }
+        if (taking) AlertDialog(
+            onDismissRequest = { taking = false }, icon = { Glyph(R.drawable.ic_photo_camera) }, title = { Text(str(R.string.take_snapshot)) },
+            text = { OutlinedTextField(label, { label = it.take(60) }, Modifier.fillMaxWidth(), label = { Text(str(R.string.snapshot_label)) }, placeholder = { Text(str(R.string.snapshot_label_hint)) }, singleLine = true, shape = MaterialTheme.shapes.large) },
+            confirmButton = { Button(onClick = { taking = false; Machines.takeSnapshot(id, label) }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.take_snapshot)) } },
+            dismissButton = { TextButton(onClick = { taking = false }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.cancel)) } },
+        )
+        restore?.let { s -> Confirm(R.drawable.ic_history, str(R.string.restore_title), str(R.string.restore_text, s.name.ifEmpty { format.format(Date(s.id)) }), str(R.string.restore), { restore = null }) { Machines.restoreSnapshot(id, s.id) } }
+        delete?.let { s -> Confirm(R.drawable.ic_delete, str(R.string.delete_snapshot_title), str(R.string.delete_snapshot_text, s.name.ifEmpty { format.format(Date(s.id)) }), str(R.string.delete), { delete = null }) { scope.launch { withContext(Dispatchers.IO) { Machines.store.deleteSnapshot(id, s.id) }; changes++ } } }
     }
     DisposableEffect(Unit) { onDispose { session.clearProblem() } }
 }

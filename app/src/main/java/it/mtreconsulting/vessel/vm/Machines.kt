@@ -37,7 +37,7 @@ object Machines {
 
     /** Work on the files of a machine that is off. It can be cancelled like a start, and the service keeps it going in the background. */
     private fun work(id: String, step: Int, block: ((Float) -> Unit) -> Unit) = keepRunning(id) { session, onEnd -> session.work(step, block, onEnd) }
-    fun takeSnapshot(id: String) = work(id, R.string.saving_snapshot) { store.takeSnapshot(id, it) }
+    fun takeSnapshot(id: String, name: String = "") = work(id, R.string.saving_snapshot) { store.takeSnapshot(id, name, it) }
     fun restoreSnapshot(id: String, snapshot: Long) = work(id, R.string.restoring_snapshot) { store.restoreSnapshot(id, snapshot, it) }
     fun duplicate(id: String, name: String) = work(id, R.string.duplicating) { store.duplicate(id, name, it) }
     fun export(id: String, to: Uri) = work(id, R.string.exporting) { progress ->
