@@ -45,6 +45,42 @@ class TerminalView(context: Context, private val host: TerminalHost) : View(cont
         cellW = paint.measureText("M"); cellH = ceil(paint.fontSpacing); ascent = -paint.fontMetrics.ascent; sized = false
     }
     private var topRow = 0; private var scrolled = 0f; private var sized = false
+    private var query = ""; private var matches = emptyList<Triple<Int, Int, Int>>(); private var matchIndex = -1
+
+    /** Searches scrollback and screen rows (case-insensitive) and jumps to the last match. Returns (1-based index, total). */
+    fun search(text: String): Pair<Int, Int> {
+        query = text; matches = emptyList(); matchIndex = -1
+        if (text.isEmpty()) { invalidate(); return 0 to 0 }
+        val screen = emulator.screen; val found = mutableListOf<Triple<Int, Int, Int>>()
+        for (row in -screen.activeTranscriptRows until emulator.mRows) {
+            val line = screen.allocateFullLineIfNecessary(screen.externalToInternalRow(row))
+            val str = String(line.mText, 0, line.spaceUsed)
+            var at = 0
+            while (true) {
+                val idx = str.indexOf(text, at, ignoreCase = true); if (idx < 0) break
+                val startCol = (0 until idx).sumOf { max(1, WcWidth.width(line.mText, it)) }
+                val spanCols = (idx until idx + text.length).sumOf { max(1, WcWidth.width(line.mText, it)) }
+                found += Triple(row, startCol, startCol + spanCols)
+                at = idx + max(1, text.length)
+            }
+        }
+        matches = found
+        if (found.isNotEmpty()) { matchIndex = found.lastIndex; scrollToRow(found[matchIndex].first) }
+        invalidate(); return (if (matchIndex >= 0) matchIndex + 1 else 0) to found.size
+    }
+
+    /** Moves to the previous (-1) or next (+1) search match. */
+    fun stepMatch(delta: Int): Pair<Int, Int> {
+        if (matches.isEmpty()) return 0 to 0
+        matchIndex = (matchIndex + delta + matches.size) % matches.size
+        scrollToRow(matches[matchIndex].first); invalidate()
+        return (matchIndex + 1) to matches.size
+    }
+
+    private fun scrollToRow(row: Int) {
+        val visible = max(1, (height / cellH).toInt())
+        topRow = (row - visible / 2).coerceIn(-emulator.screen.activeTranscriptRows, 0)
+    }
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
@@ -103,6 +139,11 @@ class TerminalView(context: Context, private val host: TerminalHost) : View(cont
                 if (isCursor) { bg = cursor; fg = background }
                 val x = column * cellW
                 if (bg != background) { paint.color = bg; canvas.drawRect(x, y, x + width * cellW + .5f, y + cellH, paint) }
+                if (query.isNotEmpty()) {
+                    val active = matchIndex in matches.indices && matches[matchIndex].let { it.first == row && column in it.second until it.third }
+                    val hit = active || matches.any { it.first == row && column in it.second until it.third }
+                    if (hit) { paint.color = if (active) 0x99ffb300.toInt() else 0x55ffd54f; canvas.drawRect(x, y, x + width * cellW + .5f, y + cellH, paint) }
+                }
                 if (first != ' ' && effect and TextStyle.CHARACTER_ATTRIBUTE_INVISIBLE == 0) {
                     paint.color = fg; paint.isFakeBoldText = effect and TextStyle.CHARACTER_ATTRIBUTE_BOLD != 0
                     paint.isUnderlineText = effect and TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE != 0

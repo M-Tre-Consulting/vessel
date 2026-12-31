@@ -376,6 +376,7 @@
     <string name="terminal_theme_solarized" translatable="false">Solarized</string>
     <string name="terminal_theme_gruvbox" translatable="false">Gruvbox</string>
     <string name="terminal_theme_catppuccin" translatable="false">Catppuccin</string>
+    <string name="search_terminal">Search terminal</string>
     <plurals name="machines_running">
         <item quantity="one">%d machine is running</item>
         <item quantity="other">%d machines are running</item>

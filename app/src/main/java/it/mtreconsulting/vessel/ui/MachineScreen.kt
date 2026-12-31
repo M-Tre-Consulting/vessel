@@ -72,6 +72,7 @@ import kotlinx.coroutines.withContext
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.height.toDp() < 480.dp && it.width > it.height } }
     var sink by remember { mutableStateOf<KeySink?>(null) }
     var desktopClient by remember { mutableStateOf<RfbClient?>(null) }
+    var searching by remember { mutableStateOf(false) }
     HideBars(full || wide && live)
     BackHandler(full) { full = false }
 
@@ -125,7 +126,7 @@ import kotlinx.coroutines.withContext
                 ) { page ->
                     when (page) {
                         0 -> Overview(machine, phase, onLog, onBackup, { session.shutDown() }) { Machines.start(id) }
-                        1 -> Console(session, machine, wide) { sink = it }
+                        1 -> Console(session, machine, wide, searching, { searching = false }) { sink = it }
                         else -> DesktopPane(session, machine, full, wide, { sink = it }, { desktopClient = it }, onControls = { controls = true }, onFull = { full = it }, onType = { session.select(null); session.send(it); desktop = false }) { session.show("vessel-desktop"); desktop = false }
                     }
                 }
@@ -133,7 +134,7 @@ import kotlinx.coroutines.withContext
             if (rail && right) side()
             }
         }
-        if (controls) Controls(session, machine, usage, desktop, desktopClient, onClose = { controls = false }, onEdit = { controls = false; onEdit() }, onFull = { controls = false; full = true }) { controls = false; desktop = false; session.show("vessel-ssh") }
+        if (controls) Controls(session, machine, usage, desktop, desktopClient, onClose = { controls = false }, onEdit = { controls = false; onEdit() }, onFull = { controls = false; full = true }, onSearch = { controls = false; searching = true }) { controls = false; desktop = false; session.show("vessel-ssh") }
         if (confirm) AlertDialog(
             onDismissRequest = { confirm = false }, icon = { Glyph(R.drawable.ic_delete) },
             title = { Text(str(R.string.delete_title, machine.name)) }, text = { Text(str(R.string.delete_text)) },
@@ -178,11 +179,21 @@ import kotlinx.coroutines.withContext
     }
 }
 
-@Composable private fun Console(session: VmSession, machine: Machine, wide: Boolean, onSink: (KeySink) -> Unit) = Column(Modifier.fillMaxSize()) {
+@Composable private fun Console(session: VmSession, machine: Machine, wide: Boolean, searching: Boolean, onCloseSearch: () -> Unit, onSink: (KeySink) -> Unit) = Column(Modifier.fillMaxSize()) {
     val colors = MaterialTheme.colorScheme; val prefs by Settings.prefs.collectAsState()
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var mods by remember { mutableStateOf(false to false) }
+    var query by remember { mutableStateOf("") }; var hits by remember { mutableStateOf(0 to 0) }
     val shells by session.shells.collectAsState(); val selected by session.selected.collectAsState(); val usage by session.usage.collectAsState()
+    AnimatedVisibility(searching) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            OutlinedTextField(query, { query = it; hits = view?.search(it) ?: (0 to 0) }, Modifier.weight(1f), placeholder = { Text(str(R.string.search_terminal)) }, singleLine = true, shape = MaterialTheme.shapes.large)
+            if (query.isNotEmpty()) Text("${hits.first}/${hits.second}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconBtn(R.drawable.ic_arrow_upward, str(R.string.key_up)) { hits = view?.stepMatch(-1) ?: (0 to 0) }
+            IconBtn(R.drawable.ic_expand_more, str(R.string.key_down)) { hits = view?.stepMatch(1) ?: (0 to 0) }
+            IconBtn(R.drawable.ic_close, str(R.string.close)) { query = ""; hits = 0 to 0; view?.search(""); onCloseSearch() }
+        }
+    }
     if (shells.isNotEmpty() || usage != null && !wide) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         (listOf<Shell?>(null) + shells).forEach { shell ->
             val number = shell?.number ?: 1; val name = str(R.string.terminal_number, number)
@@ -281,7 +292,7 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
 }
 
 /** Everything you can do to a running machine, one tap away from both the terminal and the desktop. */
-@Composable private fun Controls(session: VmSession, machine: Machine, usage: Usage?, desktop: Boolean, desktopClient: RfbClient?, onClose: () -> Unit, onEdit: () -> Unit, onFull: () -> Unit, onSsh: () -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+@Composable private fun Controls(session: VmSession, machine: Machine, usage: Usage?, desktop: Boolean, desktopClient: RfbClient?, onClose: () -> Unit, onEdit: () -> Unit, onFull: () -> Unit, onSearch: () -> Unit, onSsh: () -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     val context = LocalContext.current; val prefs by Settings.prefs.collectAsState(); val awake by Machines.awake.collectAsState()
     val graceful = machine.managed
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(24.dp)) {
@@ -300,7 +311,7 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
                 }
             }
         }
-        val terminal = (session.selected.collectAsState().value?.terminal ?: session.terminal).emulator; val newTerminal = str(R.string.new_terminal); val sound = str(R.string.sound); val soundText = str(R.string.sound_text)
+        val terminal = (session.selected.collectAsState().value?.terminal ?: session.terminal).emulator; val newTerminal = str(R.string.new_terminal); val searchTerminal = str(R.string.search_terminal); val sound = str(R.string.sound); val soundText = str(R.string.sound_text)
         val s = listOf(R.string.keep_awake, R.string.keep_awake_text, R.string.edit_machine, R.string.full_screen, R.string.trackpad, R.string.trackpad_text, R.string.paste, R.string.copy_output, R.string.force_off, R.string.force_off_text).map { str(it) }
         Rows {
             toggle(R.drawable.ic_coffee, s[0], s[1], awake) { Machines.setAwake(it) }
@@ -310,7 +321,7 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
                 if (desktopClient != null) action(R.drawable.ic_content_paste, s[6]) { context.clipboard()?.let { desktopClient.clipboard(it) }; onClose() }
                 action(R.drawable.ic_fullscreen, s[3], onClick = onFull)
             }
-            else { if (usage != null) action(R.drawable.ic_terminal, newTerminal) { session.openShell(); onClose() }; action(R.drawable.ic_content_paste, s[6]) { context.clipboard()?.let { terminal.paste(it) }; onClose() }; action(R.drawable.ic_content_copy, s[7]) { context.copy(terminal.screen.transcriptText); onClose() } }
+            else { if (usage != null) action(R.drawable.ic_terminal, newTerminal) { session.openShell(); onClose() }; action(R.drawable.ic_visibility, searchTerminal, onClick = onSearch); action(R.drawable.ic_content_paste, s[6]) { context.clipboard()?.let { terminal.paste(it) }; onClose() }; action(R.drawable.ic_content_copy, s[7]) { context.copy(terminal.screen.transcriptText); onClose() } }
             action(R.drawable.ic_edit, s[2], onClick = onEdit)
         }
         if (graceful && usage != null) {
