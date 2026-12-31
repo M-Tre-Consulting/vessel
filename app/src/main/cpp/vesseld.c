@@ -4,6 +4,8 @@
  *   shell ROWS COLS [COMMAND]   a login shell in its own terminal. Input comes in frames: 'd' LENGTH(2) DATA or 'r' ROWS(2) COLS(2).
  *   stats                       one line: busy and total processor time, used and total KiB of memory and disk, IPv4 address
  *   audio                       what the desktop plays, as 48 kHz 16-bit stereo
+ *   put SIZE NAME               saves SIZE bytes into ~/Inbox/NAME and replies "OK PATH\n" or "ERR MSG\n"
+ *   get PATH                    replies "OK SIZE\n" followed by the file bytes, or "ERR MSG\n"
  *
  * Usage: vesseld USER [DISK]. With DISK, first grows the ext4 file system on / to the size of that disk.
  */
@@ -15,6 +17,7 @@
 #include <linux/vm_sockets.h>
 #include <poll.h>
 #include <pty.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,6 +25,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -126,6 +130,60 @@ static void stats(int peer) {
     write_all(peer, line, n);
 }
 
+static void put_file(int peer, const char *user, char *args) {
+    unsigned long long size = 0; int used = 0;
+    if (sscanf(args, "%llu %n", &size, &used) < 1) { write_all(peer, "ERR bad request\n", 16); return; }
+    const char *name = args + used;
+    if (!*name || strchr(name, '/') || !strcmp(name, ".") || !strcmp(name, "..")) { write_all(peer, "ERR bad name\n", 13); return; }
+    struct passwd *pw = getpwnam(user);
+    const char *home = (pw && pw->pw_dir && *pw->pw_dir) ? pw->pw_dir : "/root";
+    char dir[512], path[1024], msg[1100];
+    snprintf(dir, sizeof dir, "%s/Inbox", home);
+    mkdir(dir, 0755);
+    if (pw) chown(dir, pw->pw_uid, pw->pw_gid);
+    snprintf(path, sizeof path, "%s/%s", dir, name);
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) { int n = snprintf(msg, sizeof msg, "ERR %s\n", strerror(errno)); write_all(peer, msg, n); return; }
+    if (pw) fchown(fd, pw->pw_uid, pw->pw_gid);
+    char buf[65536]; unsigned long long left = size;
+    while (left > 0) {
+        size_t chunk = left > sizeof buf ? sizeof buf : (size_t)left;
+        if (read_all(peer, buf, chunk) || write_all(fd, buf, chunk)) { close(fd); unlink(path); write_all(peer, "ERR transfer failed\n", 20); return; }
+        left -= chunk;
+    }
+    close(fd);
+    int n = snprintf(msg, sizeof msg, "OK %s\n", path);
+    write_all(peer, msg, n);
+}
+
+static void get_file(int peer, const char *user, const char *raw) {
+    if (!*raw) { write_all(peer, "ERR bad path\n", 13); return; }
+    struct passwd *pw = getpwnam(user);
+    const char *home = (pw && pw->pw_dir && *pw->pw_dir) ? pw->pw_dir : "/root";
+    char path[1024], msg[512];
+    if (raw[0] == '~' && (raw[1] == '/' || raw[1] == 0)) snprintf(path, sizeof path, "%s%s", home, raw + 1);
+    else if (raw[0] == '/') snprintf(path, sizeof path, "%s", raw);
+    else snprintf(path, sizeof path, "%s/%s", home, raw);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode)) {
+        int err = fd < 0 ? errno : EISDIR;
+        if (fd >= 0) close(fd);
+        int n = snprintf(msg, sizeof msg, "ERR %s\n", strerror(err));
+        write_all(peer, msg, n);
+        return;
+    }
+    int n = snprintf(msg, sizeof msg, "OK %llu\n", (unsigned long long)st.st_size);
+    if (write_all(peer, msg, n)) { close(fd); return; }
+    char buf[65536];
+    for (;;) {
+        ssize_t r = read(fd, buf, sizeof buf);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0 || write_all(peer, buf, r)) break;
+    }
+    close(fd);
+}
+
 static void serve(int peer, const char *user) {
     char line[1024]; size_t n = 0;
     while (n < sizeof line - 1) {
@@ -139,7 +197,8 @@ static void serve(int peer, const char *user) {
     else if (!strcmp(line, "audio")) {
         dup2(peer, 1);
         execlp("vessel-audio", "vessel-audio", NULL);
-    }
+    } else if (!strncmp(line, "put ", 4)) put_file(peer, user, line + 4);
+    else if (!strncmp(line, "get ", 4)) get_file(peer, user, line + 4);
 }
 
 int main(int argc, char **argv) {
