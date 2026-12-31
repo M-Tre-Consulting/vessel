@@ -1,10 +1,15 @@
 package it.mtreconsulting.vessel.ui
 
+import android.provider.OpenableColumns
 import android.view.WindowInsets as SystemInsets
 import android.view.WindowInsetsController
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.lifecycleScope
 import it.mtreconsulting.vessel.R
@@ -64,6 +70,7 @@ import kotlinx.coroutines.withContext
     // A phone on its side has little height to give away.
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.height.toDp() < 480.dp && it.width > it.height } }
     var sink by remember { mutableStateOf<KeySink?>(null) }
+    var desktopClient by remember { mutableStateOf<RfbClient?>(null) }
     HideBars(full || wide && live)
     BackHandler(full) { full = false }
 
@@ -118,14 +125,14 @@ import kotlinx.coroutines.withContext
                     when (page) {
                         0 -> Overview(machine, phase, onLog, onBackup, { session.shutDown() }) { Machines.start(id) }
                         1 -> Console(session, machine, wide) { sink = it }
-                        else -> DesktopPane(session, machine, full, wide, { sink = it }, onControls = { controls = true }, onFull = { full = it }, onType = { session.select(null); session.send(it); desktop = false }) { session.show("vessel-desktop"); desktop = false }
+                        else -> DesktopPane(session, machine, full, wide, { sink = it }, { desktopClient = it }, onControls = { controls = true }, onFull = { full = it }, onType = { session.select(null); session.send(it); desktop = false }) { session.show("vessel-desktop"); desktop = false }
                     }
                 }
             }
             if (rail && right) side()
             }
         }
-        if (controls) Controls(session, machine, usage, desktop, onClose = { controls = false }, onEdit = { controls = false; onEdit() }, onFull = { controls = false; full = true }) { controls = false; desktop = false; session.show("vessel-ssh") }
+        if (controls) Controls(session, machine, usage, desktop, desktopClient, onClose = { controls = false }, onEdit = { controls = false; onEdit() }, onFull = { controls = false; full = true }) { controls = false; desktop = false; session.show("vessel-ssh") }
         if (confirm) AlertDialog(
             onDismissRequest = { confirm = false }, icon = { Glyph(R.drawable.ic_delete) },
             title = { Text(str(R.string.delete_title, machine.name)) }, text = { Text(str(R.string.delete_text)) },
@@ -191,23 +198,26 @@ import kotlinx.coroutines.withContext
 
 private sealed interface Link { data object Opening : Link; data class Open(val client: RfbClient) : Link; data class Closed(val password: Boolean, val message: String?) : Link }
 
-@Composable private fun DesktopPane(session: VmSession, machine: Machine, full: Boolean, wide: Boolean, onSink: (KeySink) -> Unit, onControls: () -> Unit, onFull: (Boolean) -> Unit, onType: (String) -> Unit, onInstall: () -> Unit) {
+@Composable private fun DesktopPane(session: VmSession, machine: Machine, full: Boolean, wide: Boolean, onSink: (KeySink) -> Unit, onClient: (RfbClient?) -> Unit, onControls: () -> Unit, onFull: (Boolean) -> Unit, onType: (String) -> Unit, onInstall: () -> Unit) {
     val context = LocalContext.current; val res = LocalResources.current; val prefs by Settings.prefs.collectAsState(); val alpine = machine.managed
     var link by remember { mutableStateOf<Link>(if (alpine) Link.Opening else Link.Closed(false, null)) }
     var attempt by remember { mutableIntStateOf(0) }
     var port by rememberSaveable { mutableStateOf("5900") }; var password by remember { mutableStateOf("") }
+    var lastClip by remember { mutableStateOf<String?>(null) }
+    fun pushClipboard(client: RfbClient) { context.clipboard()?.takeIf { it.isNotEmpty() && it != lastClip }?.let { lastClip = it; client.clipboard(it) } }
     LaunchedEffect(attempt) {
         if (attempt == 0 && !alpine) return@LaunchedEffect
-        link = Link.Opening
+        link = Link.Opening; onClient(null)
         // The connection belongs to this pane, so close it if the pane goes away while connecting.
         val result = withContext(Dispatchers.IO) { runCatching { if (alpine) session.openScreen() else session.openVnc(port.toIntOrNull() ?: 5900, password.ifEmpty { null }) } }
         result.onSuccess { client ->
-            client.onEnd = { _ -> context.mainExecutor.execute { if ((link as? Link.Open)?.client === client) link = Link.Closed(false, res.getString(R.string.error_closed)) } }
-            client.onClipboard = { text -> context.mainExecutor.execute { context.copy(text) } }
-            link = Link.Open(client)
-        }.onFailure { link = Link.Closed(it is PasswordNeeded, if (it is PasswordNeeded) null else if (it is RfbError) res.getString(it.text) else if (it is java.io.EOFException) res.getString(R.string.error_closed) else it.message) }
+            client.onEnd = { _ -> context.mainExecutor.execute { if ((link as? Link.Open)?.client === client) { onClient(null); link = Link.Closed(false, res.getString(R.string.error_closed)) } } }
+            client.onClipboard = { text -> context.mainExecutor.execute { lastClip = text; context.copy(text) } }
+            link = Link.Open(client); onClient(client); pushClipboard(client)
+        }.onFailure { onClient(null); link = Link.Closed(it is PasswordNeeded, if (it is PasswordNeeded) null else if (it is RfbError) res.getString(it.text) else if (it is java.io.EOFException) res.getString(R.string.error_closed) else it.message) }
     }
-    DisposableEffect(Unit) { onDispose { (link as? Link.Open)?.client?.close() } }
+    LifecycleResumeEffect(link) { (link as? Link.Open)?.client?.let(::pushClipboard); onPauseOrDispose { } }
+    DisposableEffect(Unit) { onDispose { onClient(null); (link as? Link.Open)?.client?.close() } }
 
     when (val l = link) {
         Link.Opening -> Box(Modifier.fillMaxSize(), Alignment.Center) { ContainedLoadingIndicator(Modifier.size(80.dp)) }
@@ -269,7 +279,7 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
 }
 
 /** Everything you can do to a running machine, one tap away from both the terminal and the desktop. */
-@Composable private fun Controls(session: VmSession, machine: Machine, usage: Usage?, desktop: Boolean, onClose: () -> Unit, onEdit: () -> Unit, onFull: () -> Unit, onSsh: () -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+@Composable private fun Controls(session: VmSession, machine: Machine, usage: Usage?, desktop: Boolean, desktopClient: RfbClient?, onClose: () -> Unit, onEdit: () -> Unit, onFull: () -> Unit, onSsh: () -> Unit) = ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     val context = LocalContext.current; val prefs by Settings.prefs.collectAsState(); val awake by Machines.awake.collectAsState()
     val graceful = machine.managed
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(24.dp)) {
@@ -279,14 +289,71 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
             Button(onClick = { onClose(); session.shutDown() }, shapes = shapes, modifier = tall, contentPadding = PaddingValues(12.dp)) { Glyph(R.drawable.ic_power_settings_new); Spacer(Modifier.width(8.dp)); Text(str(if (graceful) R.string.shut_down else R.string.power_off), maxLines = 1) }
         }
         if (!graceful) Note(str(R.string.power_off_text))
-        usage?.let { UsageRow(it) }
+        usage?.let { u ->
+            UsageRow(u)
+            if (u.diskTotal > 0 && u.disk.toFloat() / u.diskTotal > .9f) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit)) {
+                Row(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                    Glyph(R.drawable.ic_hard_drive, tint = MaterialTheme.colorScheme.onErrorContainer)
+                    Column { Text(str(R.string.disk_almost_full), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer); Text(str(R.string.disk_almost_full_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer) }
+                }
+            }
+        }
         val terminal = (session.selected.collectAsState().value?.terminal ?: session.terminal).emulator; val newTerminal = str(R.string.new_terminal); val sound = str(R.string.sound); val soundText = str(R.string.sound_text)
         val s = listOf(R.string.keep_awake, R.string.keep_awake_text, R.string.edit_machine, R.string.full_screen, R.string.trackpad, R.string.trackpad_text, R.string.paste, R.string.copy_output, R.string.force_off, R.string.force_off_text).map { str(it) }
         Rows {
             toggle(R.drawable.ic_coffee, s[0], s[1], awake) { Machines.setAwake(it) }
-            if (desktop) { toggle(R.drawable.ic_mouse, s[4], s[5], prefs.trackpad) { on -> Settings.update { copy(trackpad = on) } }; if (graceful) toggle(R.drawable.ic_volume_up, sound, soundText, prefs.sound) { on -> Settings.update { copy(sound = on) } }; action(R.drawable.ic_fullscreen, s[3], onClick = onFull) }
+            if (desktop) {
+                toggle(R.drawable.ic_mouse, s[4], s[5], prefs.trackpad) { on -> Settings.update { copy(trackpad = on) } }
+                if (graceful) toggle(R.drawable.ic_volume_up, sound, soundText, prefs.sound) { on -> Settings.update { copy(sound = on) } }
+                if (desktopClient != null) action(R.drawable.ic_content_paste, s[6]) { context.clipboard()?.let { desktopClient.clipboard(it) }; onClose() }
+                action(R.drawable.ic_fullscreen, s[3], onClick = onFull)
+            }
             else { if (usage != null) action(R.drawable.ic_terminal, newTerminal) { session.openShell(); onClose() }; action(R.drawable.ic_content_paste, s[6]) { context.clipboard()?.let { terminal.paste(it) }; onClose() }; action(R.drawable.ic_content_copy, s[7]) { context.copy(terminal.screen.transcriptText); onClose() } }
             action(R.drawable.ic_edit, s[2], onClick = onEdit)
+        }
+        if (graceful && usage != null) {
+            val scope = rememberCoroutineScope()
+            var getDialog by remember { mutableStateOf(false) }; var guestPath by remember { mutableStateOf("~/Inbox/") }; var pendingPath by remember { mutableStateOf("") }
+            val sendPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                uri?.let { u ->
+                    scope.launch {
+                        val res = context.resources
+                        val msg = withContext(Dispatchers.IO) { runCatching {
+                            val (name, size) = context.contentResolver.query(u, null, null, null, null)!!.use { c ->
+                                c.moveToFirst(); (c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) ?: "file") to c.getLong(c.getColumnIndexOrThrow(OpenableColumns.SIZE))
+                            }
+                            val input = context.contentResolver.openInputStream(u) ?: throw java.io.IOException(res.getString(R.string.error_open, name))
+                            input.use { session.sendFile(name, size, it) }
+                        } }
+                        Toast.makeText(context, msg.fold({ res.getString(R.string.file_sent, it) }, { it.message ?: res.getString(R.string.file_transfer_failed) }), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            val getSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+                uri?.let { u ->
+                    val target = pendingPath
+                    scope.launch {
+                        val res = context.resources
+                        val msg = withContext(Dispatchers.IO) { runCatching {
+                            (context.contentResolver.openOutputStream(u, "wt") ?: throw java.io.IOException(target)).use { session.receiveFile(target, it) }
+                        } }
+                        Toast.makeText(context, msg.fold({ res.getString(R.string.file_received) }, { it.message ?: res.getString(R.string.file_transfer_failed) }), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            val f = listOf(R.string.send_file, R.string.send_file_text, R.string.get_file, R.string.get_file_text).map { str(it) }
+            Section(str(R.string.files)) {
+                Rows {
+                    action(R.drawable.ic_upload_file, f[0], f[1]) { sendPicker.launch(arrayOf("*/*")) }
+                    action(R.drawable.ic_folder, f[2], f[3]) { getDialog = true }
+                }
+            }
+            if (getDialog) AlertDialog(
+                onDismissRequest = { getDialog = false }, icon = { Glyph(R.drawable.ic_folder) }, title = { Text(str(R.string.get_file)) },
+                text = { OutlinedTextField(guestPath, { guestPath = it }, Modifier.fillMaxWidth(), label = { Text(str(R.string.guest_file_path)) }, singleLine = true, shape = MaterialTheme.shapes.large) },
+                confirmButton = { Button(onClick = { getDialog = false; pendingPath = guestPath.trim(); getSaver.launch(pendingPath.substringAfterLast('/').ifEmpty { "file" }) }, enabled = guestPath.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text(str(R.string.get_file)) } },
+                dismissButton = { TextButton(onClick = { getDialog = false }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.cancel)) } },
+            )
         }
         if (machine.share != Share.NONE) {
             val title = str(R.string.phone_storage); val text = if (machine.managed) Share.MOUNT else str(R.string.share_manual, Share.COMMAND); val copyLabel = str(R.string.copy)

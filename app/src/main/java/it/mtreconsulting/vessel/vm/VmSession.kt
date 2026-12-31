@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import it.mtreconsulting.vessel.R
+import it.mtreconsulting.vessel.Settings
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
@@ -157,6 +158,43 @@ class VmSession(private val context: Context, private val store: MachineStore, p
     /** Plays the desktop's sound, or returns null if the machine has none. */
     fun openSound(): Sound? = runCatching { Sound(ask("audio")) }.getOrNull()
 
+    /** Sends a file into ~/Inbox/<name> inside a running managed machine, returning its guest path. */
+    fun sendFile(name: String, size: Long, input: java.io.InputStream): String {
+        val safe = name.substringAfterLast('/').substringAfterLast('\\').replace('\n', '_').replace('\r', '_').ifBlank { "file" }
+        ask("put $size $safe").use { socket ->
+            val out = FileOutputStream(socket.fileDescriptor); val buf = ByteArray(1 shl 16); var left = size
+            while (left > 0) {
+                val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                if (n < 0) throw IOException("Unexpected end of file")
+                out.write(buf, 0, n); left -= n
+            }
+            out.flush()
+            val reply = FileInputStream(socket.fileDescriptor).bufferedReader().readLine() ?: throw IOException("No reply from machine")
+            if (reply.startsWith("OK ")) return reply.removePrefix("OK ")
+            throw IOException(reply.removePrefix("ERR "))
+        }
+    }
+
+    /** Downloads a file from a running managed machine into [output], returning the byte count. */
+    fun receiveFile(path: String, output: OutputStream): Long {
+        val clean = path.trim().replace('\n', ' ').replace('\r', ' ')
+        ask("get $clean").use { socket ->
+            val inp = java.io.BufferedInputStream(FileInputStream(socket.fileDescriptor), 1 shl 16)
+            val header = StringBuilder()
+            while (true) { val b = inp.read(); if (b < 0 || b == '\n'.code) break; header.append(b.toChar()) }
+            val line = header.toString()
+            if (!line.startsWith("OK ")) throw IOException(line.removePrefix("ERR ").ifEmpty { "Transfer failed" })
+            val size = line.removePrefix("OK ").toLongOrNull() ?: throw IOException("Bad size")
+            val buf = ByteArray(1 shl 16); var left = size
+            while (left > 0) {
+                val n = inp.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                if (n < 0) throw IOException("Unexpected end of stream")
+                output.write(buf, 0, n); left -= n
+            }
+            output.flush(); return size
+        }
+    }
+
     /** Opens the desktop our Alpine offers over vsock. Throws if there is none. */
     fun openScreen(): RfbClient {
         val socket = (vm ?: throw IOException(context.getString(R.string.state_off))).connectVsock(Alpine.SCREEN_PORT)
@@ -197,7 +235,7 @@ class VmSession(private val context: Context, private val store: MachineStore, p
         }
         val disks = drives.map { val path = store.file(id, it.file).path; if (it.readOnly) Disk.RODisk(path) else Disk.RWDisk(path) }
         // Second place, where U-Boot does not look for systems.
-        val seed = machine.distro?.let { distro -> store.file(id, "seed.iso").also { it.writeBytes(distro.seed("vessel", System.currentTimeMillis() / 1000, Tools.archive(Tools.reader(context)))) }.let { Disk.RODisk(it.path) } }
+        val seed = machine.distro?.let { distro -> store.file(id, "seed.iso").also { it.writeBytes(distro.seed("vessel", System.currentTimeMillis() / 1000, Tools.archive(Tools.reader(context)), Settings.prefs.value.sshKey)) }.let { Disk.RODisk(it.path) } }
         (disks.take(1) + listOfNotNull(seed) + disks.drop(1)).forEach { image.addDisk(it) }
         if (machine.share != Share.NONE && !install) if (Share.allowed) runCatching { machine.share.attach(image) }.onFailure { log.add("phone storage is not available: $it") } else log.add("phone storage is not shared: Vessel may not access all files")
         image.useNetwork(machine.network && !install)
