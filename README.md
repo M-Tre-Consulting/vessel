@@ -15,12 +15,12 @@ Vessel runs Linux and other ARM64 systems next to Android, using the phone's own
 
 - **Linux in one tap.** Choose Alpine, Debian, Ubuntu or Fedora. Vessel downloads the official image, checks it, sets it up and logs you in.
 - **Your own systems.** Boot ARM64 ISOs, raw and qcow2 disk images through UEFI, or start a kernel directly. You choose the boot order.
-- **Ready for a job.** A new machine can prepare itself for Podman, web development or as a small web server.
-- **Snapshots and backups.** Go back to an earlier state, duplicate a machine, or export it to one file and import it on another phone.
-- **Phone storage.** Let a machine read your Downloads folder or all your files.
-- **A desktop.** Install XFCE from the Screen tab, or connect to a VNC server in any machine. Tap, drag, scroll, zoom, or use it as a trackpad. Machines that Vessel sets up also play sound.
-- **Several terminals** and live processor, memory and disk use, in machines that Vessel sets up.
-- **Connections.** SSH, remote desktop, VNC, web or any other port, on the phone only or open to your Wi-Fi.
+- **Ready for a job.** A new machine can prepare itself for Podman, web development, a small web server, or your own reusable custom setup presets.
+- **Snapshots and backups.** Go back to an earlier state with named snapshots, duplicate a machine, or export it to one file and import it on another phone.
+- **Phone storage & file transfer.** Let a machine read your Downloads folder or all your files, or send and receive individual files directly over vsock (including from Android's Share menu).
+- **A desktop.** Install XFCE from the Screen tab, or connect to a VNC server in any machine with two-way clipboard sync. Tap, drag, scroll, zoom, or use it as a trackpad. Machines that Vessel sets up also play sound.
+- **Several terminals**, scrollback search, color themes, customizable extra keys, and live processor, memory and disk use (with low-disk warnings) in machines that Vessel sets up.
+- **Connections & SSH keys.** SSH, remote desktop, VNC, web or any other port, on the phone only or open to your Wi-Fi — plus built-in SSH key import or Ed25519 generation for passwordless login.
 - **Quick start.** Home screen shortcuts, a Quick Settings tile, and machines that start with the phone.
 - **Keeps running.** A switch in the app and in the notification keeps the phone awake for your machines.
 - **A log of each start**, to see why a machine did not come up.
