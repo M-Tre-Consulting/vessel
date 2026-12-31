@@ -15,8 +15,9 @@ import org.junit.Test
 
 class VesselTest {
     @Test fun machineSurvivesSaving() {
-        val m = Machine("a1", "Test", Source.UEFI, 4096, false, listOf(Drive("media0", "x.iso", true), Drive("disk.img", "System", sizeGib = 8)), forwards = listOf(Forward(8022, 22)), lan = true, distro = Distro.DEBIAN, share = Share.ALL, preset = Preset.DOCKER, autostart = true)
+        val m = Machine("a1", "Test", Source.UEFI, 4096, false, listOf(Drive("media0", "x.iso", true), Drive("disk.img", "System", sizeGib = 8)), forwards = listOf(Forward(8022, 22)), lan = true, distro = Distro.DEBIAN, share = Share.ALL, preset = Preset.PODMAN, autostart = true)
         assertEquals(m, Machine.fromJson(m.toJson()))
+        assertEquals(Preset.PODMAN, Machine.fromJson(m.toJson().put("preset", "DOCKER")).preset)
     }
     /** Expected value computed with OpenSSL. */
     @Test fun vncLogin() = assertEquals("ee22539f33a5983ec12f9c2edbc995dd", RfbClient.respond(ByteArray(16) { it.toByte() }, "secret").joinToString("") { "%02x".format(it) })

@@ -1,11 +1,11 @@
 #!/bin/sh
-# Prepares the system for one use: docker, web or server.
+# Prepares the system for one use: podman, web or server.
 set -e
 case "$1" in
-docker)
-    vessel-install docker docker-cli-compose
-    rc-update -q add docker default; rc-service docker start
-    text="Docker is ready. Try: docker run hello-world" ;;
+podman|docker)
+    vessel-install podman podman-compose
+    rc-update -q add cgroups default; rc-service cgroups start
+    text="Podman is ready. Try: podman run docker.io/library/hello-world" ;;
 web)
     vessel-install git curl build-base nodejs npm python3 py3-pip
     text="Git, Node.js $(node --version) and Python are ready. Port 3000 is open on the phone." ;;
@@ -18,7 +18,7 @@ server)
     rc-update -q add crond default; rc-service crond start
     rc-update -q add nginx default; rc-service nginx restart
     text="The web server is on. Its pages are in /var/www/html, and updates install themselves every day." ;;
-*) echo "Usage: vessel-setup docker|web|server"; exit 2 ;;
+*) echo "Usage: vessel-setup podman|web|server"; exit 2 ;;
 esac
 # Vessel looks for this line to know that it is done.
 printf '\n%s\n@@VESSEL-SETUP-DONE@@\n' "$text"

@@ -282,7 +282,7 @@
     <string name="tile_text">Startet die zuletzt benutzte Maschine</string>
     <string name="preset">Vorbereiten für</string>
     <string name="preset_text">Nur das reine System. Du kannst später alles installieren.</string>
-    <string name="preset_docker_text">Installiert Docker mit Compose, bereit für Container.</string>
+    <string name="preset_podman_text">Installiert Podman mit Compose, bereit für Container.</string>
     <string name="preset_web">Web</string>
     <string name="preset_web_text">Installiert Git, Node.js, Python und einen Compiler und öffnet Port 3000 für deinen Entwicklungsserver.</string>
     <string name="preset_server">Server</string>

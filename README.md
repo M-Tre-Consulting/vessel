@@ -15,7 +15,7 @@ Vessel runs Linux and other ARM64 systems next to Android, using the phone's own
 
 - **Linux in one tap.** Choose Alpine, Debian, Ubuntu or Fedora. Vessel downloads the official image, checks it, sets it up and logs you in.
 - **Your own systems.** Boot ARM64 ISOs, raw and qcow2 disk images through UEFI, or start a kernel directly. You choose the boot order.
-- **Ready for a job.** A new machine can prepare itself for Docker, web development or as a small web server.
+- **Ready for a job.** A new machine can prepare itself for Podman, web development or as a small web server.
 - **Snapshots and backups.** Go back to an earlier state, duplicate a machine, or export it to one file and import it on another phone.
 - **Phone storage.** Let a machine read your Downloads folder or all your files.
 - **A desktop.** Install XFCE from the Screen tab, or connect to a VNC server in any machine. Tap, drag, scroll, zoom, or use it as a trackpad. Machines that Vessel sets up also play sound.
@@ -87,7 +87,7 @@ See the [roadmap](ROADMAP.md) for planned features, open questions and how to he
 
 ## Inside the machines
 
-Vessel puts a few programs in the machines it sets up and updates them at every start: `vesseld` for terminals, usage and sound, and the scripts `vessel-desktop`, `vessel-ssh` and `vessel-setup docker|web|server`, which you can also run yourself. They answer only to the phone. Their source is in [`app/src/main/cpp`](app/src/main/cpp) and [`app/src/main/assets/guest`](app/src/main/assets/guest).
+Vessel puts a few programs in the machines it sets up and updates them at every start: `vesseld` for terminals, usage and sound, and the scripts `vessel-desktop`, `vessel-ssh` and `vessel-setup podman|web|server`, which you can also run yourself. They answer only to the phone. Their source is in [`app/src/main/cpp`](app/src/main/cpp) and [`app/src/main/assets/guest`](app/src/main/assets/guest).
 
 ## Build
 

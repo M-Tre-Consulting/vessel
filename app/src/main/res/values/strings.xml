@@ -320,8 +320,8 @@
     <string name="tile_text">Starts the machine you used last</string>
     <string name="preset">Prepare it for</string>
     <string name="preset_text">Only the plain system. You can install anything later.</string>
-    <string name="preset_docker" translatable="false">Docker</string>
-    <string name="preset_docker_text">Installs Docker with Compose, ready to run containers.</string>
+    <string name="preset_podman" translatable="false">Podman</string>
+    <string name="preset_podman_text">Installs Podman with Compose, ready to run containers.</string>
     <string name="preset_web">Web dev</string>
     <string name="preset_web_text">Installs Git, Node.js, Python and a compiler, and opens port 3000 for your dev server.</string>
     <string name="preset_server">Server</string>

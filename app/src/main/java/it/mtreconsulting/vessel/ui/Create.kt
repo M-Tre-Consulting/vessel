@@ -208,8 +208,8 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
     }
 }
 
-private fun Preset.label() = when (this) { Preset.DOCKER -> R.string.preset_docker; Preset.WEB -> R.string.preset_web; Preset.SERVER -> R.string.preset_server }
-private fun Preset.text() = when (this) { Preset.DOCKER -> R.string.preset_docker_text; Preset.WEB -> R.string.preset_web_text; Preset.SERVER -> R.string.preset_server_text }
+private fun Preset.label() = when (this) { Preset.PODMAN -> R.string.preset_podman; Preset.WEB -> R.string.preset_web; Preset.SERVER -> R.string.preset_server }
+private fun Preset.text() = when (this) { Preset.PODMAN -> R.string.preset_podman_text; Preset.WEB -> R.string.preset_web_text; Preset.SERVER -> R.string.preset_server_text }
 
 /** Page frame for create and edit. While the keyboard is open the button makes room, so the focused field stays in view. */
 @Composable private fun Form(title: String, onClose: () -> Unit, modifier: Modifier = Modifier, bottom: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) = Scaffold(

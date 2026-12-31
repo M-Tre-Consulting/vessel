@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What Vessel prepares in a new machine, by running vessel-setup in it. */
-enum class Preset(val command: String, val forward: Forward?) { DOCKER("docker", null), WEB("web", Forward(3000, 3000)), SERVER("server", Forward(8080, 80)) }
+enum class Preset(val command: String, val forward: Forward?) { PODMAN("podman", null), WEB("web", Forward(3000, 3000)), SERVER("server", Forward(8080, 80)) }
 
 enum class Source { ALPINE, UEFI, KERNEL }
 
@@ -58,7 +58,7 @@ data class Machine(
                 j.getBoolean("network"), j.getString("palette"), j.getBoolean("installed"), j.getString("kernelParams"),
                 j.getJSONArray("forwards").let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { Forward(it.getInt("host"), it.getInt("guest")) } } },
                 j.optBoolean("lan"), Distro.entries.find { it.name == j.optString("distro") }, Share.entries.find { it.name == j.optString("share") } ?: Share.NONE,
-                Preset.entries.find { it.name == j.optString("preset") }, j.optBoolean("autostart"),
+                when (val p = j.optString("preset")) { "DOCKER" -> Preset.PODMAN; else -> Preset.entries.find { it.name == p } }, j.optBoolean("autostart"),
             )
         }
     }

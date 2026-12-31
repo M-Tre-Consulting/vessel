@@ -1,15 +1,14 @@
 #!/bin/sh
-# Prepares the system for one use: docker, web or server.
+# Prepares the system for one use: podman, web or server.
 set -e
 apt() { command -v apt-get >/dev/null; }
 case "$1" in
-docker)
-    if ! apt; then vessel-install moby-engine docker-compose
-    elif apt-cache show docker-compose-v2 >/dev/null 2>&1; then vessel-install docker.io docker-compose-v2
-    else vessel-install docker.io docker-cli docker-compose; fi
-    sudo systemctl enable --now docker
-    sudo usermod -aG docker user
-    text="Docker is ready. Open a new terminal and try: docker run hello-world" ;;
+podman|docker)
+    if ! apt; then vessel-install podman podman-compose passt
+    elif apt-cache show passt >/dev/null 2>&1; then vessel-install podman podman-compose uidmap passt
+    else vessel-install podman podman-compose uidmap slirp4netns; fi
+    grep -q '^user:' /etc/subuid 2>/dev/null || sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 user
+    text="Podman is ready. Try: podman run docker.io/library/hello-world" ;;
 web)
     if apt; then vessel-install git curl build-essential nodejs npm python3-venv python3-pip
     else vessel-install git curl gcc gcc-c++ make nodejs npm python3-pip; fi
@@ -25,7 +24,7 @@ server)
     fi
     sudo systemctl enable --now nginx
     text="The web server is on. Its pages are in $(apt && echo /var/www/html || echo /usr/share/nginx/html), and security updates install themselves." ;;
-*) echo "Usage: vessel-setup docker|web|server"; exit 2 ;;
+*) echo "Usage: vessel-setup podman|web|server"; exit 2 ;;
 esac
 # Vessel looks for this line to know that it is done.
 printf '\n%s\n@@VESSEL-SETUP-DONE@@\n' "$text"
