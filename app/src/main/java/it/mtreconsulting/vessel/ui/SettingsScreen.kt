@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.Settings
+import it.mtreconsulting.vessel.TerminalTheme
 import it.mtreconsulting.vessel.Updates
 import it.mtreconsulting.vessel.vm.CustomPreset
 import it.mtreconsulting.vessel.vm.CustomPresets
@@ -63,6 +64,10 @@ const val SITE = "https://mtre-consulting.it"
     SshKeySection()
     CustomPresetsSection()
     Section(str(R.string.terminal_text_size)) { TextSizeChoice() }
+    Section(str(R.string.terminal_theme)) {
+        val current = TerminalTheme.of(prefs.terminalTheme)
+        Choice(TerminalTheme.entries.map { it to str(it.label) }, current) { Settings.update { copy(terminalTheme = it.name) } }
+    }
     Section(str(R.string.desktop_size)) {
         DesktopSizeChoice(); val a = str(R.string.trackpad); val b = str(R.string.trackpad_text)
         Rows { toggle(R.drawable.ic_mouse, a, b, prefs.trackpad) { Settings.update { copy(trackpad = it) } } }

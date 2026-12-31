@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.lifecycleScope
 import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.Settings
+import it.mtreconsulting.vessel.TerminalTheme
 import it.mtreconsulting.vessel.vm.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -190,8 +191,9 @@ import kotlinx.coroutines.withContext
         if (usage != null) IconBtn(R.drawable.ic_add, str(R.string.new_terminal)) { session.openShell() }
         selected?.let { s -> IconBtn(R.drawable.ic_close, str(R.string.close_terminal, s.number)) { s.close() } }
     }
+    val theme = TerminalTheme.of(prefs.terminalTheme)
     key(selected) { AndroidView({ TerminalView(it, selected?.terminal ?: session.terminal).also { v -> if (!machine.managed) v.serial = true; v.onMods = { c, a -> mods = c to a }; view = v; onSink(v) } }, Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 6.dp)) {
-        it.background = colors.surface.toArgb(); it.foreground = colors.onSurface.toArgb(); it.cursor = colors.primary.toArgb(); it.fontSize = prefs.fontSize; it.invalidate()
+        it.background = theme.bg ?: colors.surface.toArgb(); it.foreground = theme.fg ?: colors.onSurface.toArgb(); it.cursor = theme.cursor ?: colors.primary.toArgb(); it.fontSize = prefs.fontSize; it.invalidate()
     } }
     KeyStrip(view, mods.first, mods.second, desktop = false, compact = wide)
 }

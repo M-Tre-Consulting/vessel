@@ -4,6 +4,16 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Terminal color palettes. Null colors follow the app's Material theme. */
+enum class TerminalTheme(val label: Int, val bg: Int?, val fg: Int?, val cursor: Int?) {
+    APP(R.string.terminal_theme_app, null, null, null),
+    OLED(R.string.terminal_theme_oled, 0xff000000.toInt(), 0xffe6e6e6.toInt(), 0xff64ffda.toInt()),
+    SOLARIZED(R.string.terminal_theme_solarized, 0xff002b36.toInt(), 0xff93a1a1.toInt(), 0xff268bd2.toInt()),
+    GRUVBOX(R.string.terminal_theme_gruvbox, 0xff282828.toInt(), 0xffebdbb2.toInt(), 0xfffabd2f.toInt()),
+    CATPPUCCIN(R.string.terminal_theme_catppuccin, 0xff1e1e2e.toInt(), 0xffcdd6f4.toInt(), 0xfff5e0dc.toInt());
+    companion object { fun of(name: String) = entries.find { it.name == name } ?: APP }
+}
+
 /** App-wide preferences. Everything about one machine lives in Machine instead. */
 data class Prefs(
     /** Palette name, or empty to follow the wallpaper. */
@@ -28,6 +38,8 @@ data class Prefs(
     val boot: Int = 0,
     /** OpenSSH public key injected into managed machines. */
     val sshKey: String = "",
+    /** Terminal color theme name. */
+    val terminalTheme: String = TerminalTheme.APP.name,
 )
 
 object Settings {
@@ -41,13 +53,13 @@ object Settings {
         state.value = Prefs(
             store.getString("palette", d.palette)!!, store.getInt("dark", d.dark), store.getBoolean("keepAwake", d.keepAwake), store.getInt("fontSize", d.fontSize),
             store.getInt("desktopScale", d.desktopScale), store.getBoolean("trackpad", d.trackpad), store.getBoolean("updates", d.updates), store.getBoolean("onboarded", d.onboarded), store.getInt("setupStep", d.setupStep),
-            store.getBoolean("sound", d.sound), store.getString("last", d.last)!!, store.getInt("boot", d.boot), store.getString("sshKey", d.sshKey)!!,
+            store.getBoolean("sound", d.sound), store.getString("last", d.last)!!, store.getInt("boot", d.boot), store.getString("sshKey", d.sshKey)!!, store.getString("terminalTheme", d.terminalTheme)!!,
         )
     }
     fun update(change: Prefs.() -> Prefs) {
         val p = state.value.change(); state.value = p
         store.edit().putString("palette", p.palette).putInt("dark", p.dark).putBoolean("keepAwake", p.keepAwake).putInt("fontSize", p.fontSize)
-            .putInt("desktopScale", p.desktopScale).putBoolean("updates", p.updates).putBoolean("onboarded", p.onboarded).putBoolean("trackpad", p.trackpad).putBoolean("sound", p.sound).putString("last", p.last).putInt("boot", p.boot).putString("sshKey", p.sshKey)
+            .putInt("desktopScale", p.desktopScale).putBoolean("updates", p.updates).putBoolean("onboarded", p.onboarded).putBoolean("trackpad", p.trackpad).putBoolean("sound", p.sound).putString("last", p.last).putInt("boot", p.boot).putString("sshKey", p.sshKey).putString("terminalTheme", p.terminalTheme)
             // The app may be killed right after a change, when the VM permission is granted.
             .putInt("setupStep", p.setupStep).commit()
     }
