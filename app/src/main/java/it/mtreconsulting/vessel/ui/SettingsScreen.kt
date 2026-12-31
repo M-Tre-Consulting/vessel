@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import it.mtreconsulting.vessel.Prefs
 import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.Settings
 import it.mtreconsulting.vessel.TerminalTheme
@@ -68,6 +69,7 @@ const val SITE = "https://mtre-consulting.it"
         val current = TerminalTheme.of(prefs.terminalTheme)
         Choice(TerminalTheme.entries.map { it to str(it.label) }, current) { Settings.update { copy(terminalTheme = it.name) } }
     }
+    ExtraKeysSection()
     Section(str(R.string.desktop_size)) {
         DesktopSizeChoice(); val a = str(R.string.trackpad); val b = str(R.string.trackpad_text)
         Rows { toggle(R.drawable.ic_mouse, a, b, prefs.trackpad) { Settings.update { copy(trackpad = it) } } }
@@ -176,6 +178,27 @@ const val SITE = "https://mtre-consulting.it"
             }, enabled = name.isNotBlank() && script.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text(str(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = { creating = false; editing = null }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.cancel)) } },
+    )
+}
+
+@Composable private fun ExtraKeysSection() {
+    val prefs by Settings.prefs.collectAsState()
+    var edit by remember { mutableStateOf(false) }; var draft by remember { mutableStateOf("") }
+    Section(str(R.string.extra_keys)) {
+        val title = str(R.string.extra_keys_edit)
+        Rows { action(R.drawable.ic_keyboard, title, prefs.extraKeys) { draft = prefs.extraKeys; edit = true } }
+        Note(str(R.string.extra_keys_text))
+    }
+    if (edit) AlertDialog(
+        onDismissRequest = { edit = false }, icon = { Glyph(R.drawable.ic_keyboard) }, title = { Text(str(R.string.extra_keys)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), label = { Text(str(R.string.extra_keys)) }, minLines = 2, maxLines = 4, shape = MaterialTheme.shapes.large)
+                Note(str(R.string.extra_keys_hint))
+            }
+        },
+        confirmButton = { Button(onClick = { Settings.update { copy(extraKeys = draft.trim().ifEmpty { Prefs.DEFAULT_EXTRA_KEYS }) }; edit = false }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.save)) } },
+        dismissButton = { TextButton(onClick = { draft = Prefs.DEFAULT_EXTRA_KEYS }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.extra_keys_reset)) } },
     )
 }
 

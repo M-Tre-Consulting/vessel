@@ -40,7 +40,13 @@ data class Prefs(
     val sshKey: String = "",
     /** Terminal color theme name. */
     val terminalTheme: String = TerminalTheme.APP.name,
-)
+    /** Space-separated tokens shown in the terminal extra-keys strip. */
+    val extraKeys: String = DEFAULT_EXTRA_KEYS,
+) {
+    companion object {
+        const val DEFAULT_EXTRA_KEYS = "ESC TAB CTRL ALT ^C LEFT UP DOWN RIGHT / - | ~ HOME END PGUP PGDN DEL F1-F12"
+    }
+}
 
 object Settings {
     private lateinit var store: android.content.SharedPreferences
@@ -53,13 +59,13 @@ object Settings {
         state.value = Prefs(
             store.getString("palette", d.palette)!!, store.getInt("dark", d.dark), store.getBoolean("keepAwake", d.keepAwake), store.getInt("fontSize", d.fontSize),
             store.getInt("desktopScale", d.desktopScale), store.getBoolean("trackpad", d.trackpad), store.getBoolean("updates", d.updates), store.getBoolean("onboarded", d.onboarded), store.getInt("setupStep", d.setupStep),
-            store.getBoolean("sound", d.sound), store.getString("last", d.last)!!, store.getInt("boot", d.boot), store.getString("sshKey", d.sshKey)!!, store.getString("terminalTheme", d.terminalTheme)!!,
+            store.getBoolean("sound", d.sound), store.getString("last", d.last)!!, store.getInt("boot", d.boot), store.getString("sshKey", d.sshKey)!!, store.getString("terminalTheme", d.terminalTheme)!!, store.getString("extraKeys", d.extraKeys)!!,
         )
     }
     fun update(change: Prefs.() -> Prefs) {
         val p = state.value.change(); state.value = p
         store.edit().putString("palette", p.palette).putInt("dark", p.dark).putBoolean("keepAwake", p.keepAwake).putInt("fontSize", p.fontSize)
-            .putInt("desktopScale", p.desktopScale).putBoolean("updates", p.updates).putBoolean("onboarded", p.onboarded).putBoolean("trackpad", p.trackpad).putBoolean("sound", p.sound).putString("last", p.last).putInt("boot", p.boot).putString("sshKey", p.sshKey).putString("terminalTheme", p.terminalTheme)
+            .putInt("desktopScale", p.desktopScale).putBoolean("updates", p.updates).putBoolean("onboarded", p.onboarded).putBoolean("trackpad", p.trackpad).putBoolean("sound", p.sound).putString("last", p.last).putInt("boot", p.boot).putString("sshKey", p.sshKey).putString("terminalTheme", p.terminalTheme).putString("extraKeys", p.extraKeys)
             // The app may be killed right after a change, when the VM permission is granted.
             .putInt("setupStep", p.setupStep).commit()
     }

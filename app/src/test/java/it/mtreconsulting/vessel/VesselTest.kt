@@ -1,5 +1,6 @@
 package it.mtreconsulting.vessel
 
+import it.mtreconsulting.vessel.ui.parseKeys
 import it.mtreconsulting.vessel.vm.CustomPreset
 import it.mtreconsulting.vessel.vm.Distro
 import it.mtreconsulting.vessel.vm.Drive
@@ -40,5 +41,12 @@ class VesselTest {
         assertEquals(p, CustomPreset.fromJson(p.toJson()))
         assertTrue(p.shellCommand().contains("base64 -d | sh -e"))
         assertTrue(p.shellCommand().contains("@@VESSEL-SETUP-DONE@@"))
+    }
+    @Test fun extraKeysParser() {
+        val keys = parseKeys("ESC ^C / F1-F12")
+        assertEquals(15, keys.size)
+        assertEquals("^C", keys[1].literal)
+        assertEquals("\u0003", keys[1].send)
+        assertEquals("/", keys[2].send)
     }
 }

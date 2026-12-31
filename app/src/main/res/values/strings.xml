@@ -377,6 +377,11 @@
     <string name="terminal_theme_gruvbox" translatable="false">Gruvbox</string>
     <string name="terminal_theme_catppuccin" translatable="false">Catppuccin</string>
     <string name="search_terminal">Search terminal</string>
+    <string name="extra_keys">Extra keys</string>
+    <string name="extra_keys_edit">Customize key strip</string>
+    <string name="extra_keys_text">Space-separated keys shown above the keyboard.</string>
+    <string name="extra_keys_hint">Supports ESC, TAB, CTRL, ALT, ^C..^Z, arrows (LEFT UP DOWN RIGHT), HOME, END, PGUP, PGDN, DEL, F1-F12, and any symbol.</string>
+    <string name="extra_keys_reset">Reset</string>
     <plurals name="machines_running">
         <item quantity="one">%d machine is running</item>
         <item quantity="other">%d machines are running</item>
