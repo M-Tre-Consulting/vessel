@@ -25,6 +25,7 @@ object Machines {
 
     fun init(context: Context) {
         app = context.applicationContext; store = MachineStore(app); alpine = Alpine(app, File(app.filesDir, "images"))
+        CustomPresets.init(File(app.filesDir, "presets.json"))
     }
     private val runningState = MutableStateFlow(0)
     /** How many machines are on. */

@@ -362,6 +362,14 @@
     <string name="file_received">File saved</string>
     <string name="file_transfer_failed">File transfer failed</string>
     <string name="share_no_machine">Start a Linux machine first to receive files.</string>
+    <string name="custom_presets">Custom presets</string>
+    <string name="custom_presets_text">Save shell scripts you can run on new or running Linux machines, and share them as JSON files.</string>
+    <string name="custom_preset_add">New preset</string>
+    <string name="custom_preset_edit">Edit preset</string>
+    <string name="custom_preset_import">Import preset</string>
+    <string name="custom_preset_script">Shell commands</string>
+    <string name="custom_preset_selected">Runs your "%1$s" preset after the first start.</string>
+    <string name="run_preset">Run preset</string>
     <plurals name="machines_running">
         <item quantity="one">%d machine is running</item>
         <item quantity="other">%d machines are running</item>

@@ -145,15 +145,18 @@ class VmSession(private val context: Context, private val store: MachineStore, p
     private fun keep(command: String) = "$command; exec \"\$SHELL\" -l"
 
     /** Runs a preset's setup in a terminal of its own as soon as the machine can. Tries again at the next start if it did not get to the end. */
-    private fun prepare(current: VirtualMachine, preset: Preset) = thread(name = "setup-$id") {
+    private fun prepare(current: VirtualMachine, command: String) = thread(name = "setup-$id") {
         while (vm === current && measure() == null) Thread.sleep(2000)
         if (vm !== current) return@thread
         var tail = ""
-        openShell(keep("vessel-setup ${preset.command}")) { text ->
+        openShell(keep(command)) { text ->
             tail = (tail + text).takeLast(4096)
-            if (SETUP_DONE in tail) { tail = ""; store.get(id)?.takeIf { it.preset != null }?.let { store.save(it.copy(preset = null)) } }
+            if (SETUP_DONE in tail) { tail = ""; store.get(id)?.takeIf { it.preset != null || it.customPresetId != null }?.let { store.save(it.copy(preset = null, customPresetId = null)) } }
         }
     }
+
+    /** Runs a user-defined preset in a new terminal on an already-running machine. */
+    fun runCustomPreset(preset: CustomPreset) = show(preset.shellCommand())
 
     /** Plays the desktop's sound, or returns null if the machine has none. */
     fun openSound(): Sound? = runCatching { Sound(ask("audio")) }.getOrNull()
@@ -268,7 +271,10 @@ class VmSession(private val context: Context, private val store: MachineStore, p
             current.run()
             input = current.consoleInput
             if (!install) applyForwards()
-            if (!install && machine.preset != null) prepare(current, machine.preset)
+            if (!install) {
+                val cmd = machine.preset?.let { "vessel-setup ${it.command}" } ?: machine.customPresetId?.let { CustomPresets.get(it)?.shellCommand() }
+                if (cmd != null) prepare(current, cmd)
+            }
             // Only our own Alpine image reports when it is ready.
             if (machine.source != Source.ALPINE) phaseState.value = Phase.Running
             thread { runCatching { current.logOutput.bufferedReader().forEachLine { log.add("vm: $it") } } }

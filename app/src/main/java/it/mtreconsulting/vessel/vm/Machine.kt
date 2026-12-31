@@ -35,6 +35,8 @@ data class Machine(
     val share: Share = Share.NONE,
     /** Still to be prepared. Null once it is done. */
     val preset: Preset? = null,
+    /** User-defined preset still to be prepared. Null once it is done. */
+    val customPresetId: String? = null,
     /** Starts by itself after the phone did. */
     val autostart: Boolean = false,
 ) {
@@ -47,7 +49,7 @@ data class Machine(
         .put("drives", JSONArray(drives.map { JSONObject().put("file", it.file).put("label", it.label).put("readOnly", it.readOnly).put("sizeGib", it.sizeGib) }))
         .put("network", network).put("palette", palette).put("installed", installed).put("kernelParams", kernelParams)
         .put("forwards", JSONArray(forwards.map { JSONObject().put("host", it.host).put("guest", it.guest) })).put("lan", lan).put("distro", distro?.name ?: "").put("share", share.name)
-        .put("preset", preset?.name ?: "").put("autostart", autostart)
+        .put("preset", preset?.name ?: "").put("customPresetId", customPresetId ?: "").put("autostart", autostart)
 
     companion object {
         fun fromJson(j: JSONObject): Machine {
@@ -58,7 +60,7 @@ data class Machine(
                 j.getBoolean("network"), j.getString("palette"), j.getBoolean("installed"), j.getString("kernelParams"),
                 j.getJSONArray("forwards").let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { Forward(it.getInt("host"), it.getInt("guest")) } } },
                 j.optBoolean("lan"), Distro.entries.find { it.name == j.optString("distro") }, Share.entries.find { it.name == j.optString("share") } ?: Share.NONE,
-                when (val p = j.optString("preset")) { "DOCKER" -> Preset.PODMAN; else -> Preset.entries.find { it.name == p } }, j.optBoolean("autostart"),
+                when (val p = j.optString("preset")) { "DOCKER" -> Preset.PODMAN; else -> Preset.entries.find { it.name == p } }, j.optString("customPresetId").ifEmpty { null }, j.optBoolean("autostart"),
             )
         }
     }

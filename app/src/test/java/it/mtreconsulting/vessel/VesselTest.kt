@@ -1,5 +1,6 @@
 package it.mtreconsulting.vessel
 
+import it.mtreconsulting.vessel.vm.CustomPreset
 import it.mtreconsulting.vessel.vm.Distro
 import it.mtreconsulting.vessel.vm.Drive
 import it.mtreconsulting.vessel.vm.Forward
@@ -33,5 +34,11 @@ class VesselTest {
         assertTrue(SshKey.isValid(pub))
         assertTrue(priv.startsWith("-----BEGIN OPENSSH PRIVATE KEY-----"))
         assertFalse(SshKey.isValid("not-a-key"))
+    }
+    @Test fun customPresetRoundTrip() {
+        val p = CustomPreset("p1", "Rust dev", "vessel-install rust cargo\necho done", listOf(Forward(8080, 8080)))
+        assertEquals(p, CustomPreset.fromJson(p.toJson()))
+        assertTrue(p.shellCommand().contains("base64 -d | sh -e"))
+        assertTrue(p.shellCommand().contains("@@VESSEL-SETUP-DONE@@"))
     }
 }

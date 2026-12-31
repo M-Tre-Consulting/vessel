@@ -48,6 +48,8 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
     var distro by remember { mutableStateOf<Distro?>(null) }
     var share by remember { mutableStateOf(Share.NONE) }
     var preset by remember { mutableStateOf<Preset?>(null) }
+    var customPreset by remember { mutableStateOf<CustomPreset?>(null) }
+    val customPresets by CustomPresets.presets.collectAsState()
     var palette by remember { mutableStateOf(Palette.entries[Machines.store.machines.value.size % Palette.entries.size]) }
     var memory by remember { mutableIntStateOf(2048) }
     var allCores by remember { mutableStateOf(true) }
@@ -87,7 +89,7 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
                     }
                     // An empty disk is skipped, so the ISO starts until a system is installed. Then the disk wins.
                     val drives = (if (disk > 0) listOf(Drive("disk.img", res.getString(R.string.system), sizeGib = disk)) else emptyList()) + imports.map { (p, file, iso) -> Drive(file, p.name, readOnly = iso) }
-                    Machines.store.save(Machine(id, name.trim().ifEmpty { defaultName }, if (source == Source.ALPINE && distro != null) Source.UEFI else source, memory, allCores, drives, network, palette.name, kernelParams = params.trim(), forwards = forwards, lan = lan, distro = distro.takeIf { source == Source.ALPINE }, share = share, preset = preset.takeIf { source == Source.ALPINE && network }))
+                    Machines.store.save(Machine(id, name.trim().ifEmpty { defaultName }, if (source == Source.ALPINE && distro != null) Source.UEFI else source, memory, allCores, drives, network, palette.name, kernelParams = params.trim(), forwards = forwards, lan = lan, distro = distro.takeIf { source == Source.ALPINE }, share = share, preset = preset.takeIf { source == Source.ALPINE && network }, customPresetId = customPreset?.id?.takeIf { source == Source.ALPINE && network }))
                 }
                 onCreated(id)
             } catch (e: Exception) {
@@ -154,11 +156,22 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
                 }
             }
             AnimatedVisibility(source == Source.ALPINE && network) { Section(str(R.string.preset)) {
-                Choice(listOf<Pair<Preset?, String>>(null to str(R.string.none)) + Preset.entries.map { it to str(it.label()) }, preset) { new ->
+                Choice(listOf<Pair<Preset?, String>>(null to str(R.string.none)) + Preset.entries.map { it to str(it.label()) }, if (customPreset != null) null else preset) { new ->
                     // Each preset brings the connection it needs and takes it away again.
-                    preset?.forward?.let { forwards = forwards - it }; preset = new; new?.forward?.let { f -> if (forwards.none { it.host == f.host }) forwards = forwards + f }
+                    preset?.forward?.let { forwards = forwards - it }; customPreset?.forwards?.forEach { forwards = forwards - it }; customPreset = null
+                    preset = new; new?.forward?.let { f -> if (forwards.none { it.host == f.host }) forwards = forwards + f }
                 }
-                Note(str(preset?.text() ?: R.string.preset_text))
+                if (customPresets.isNotEmpty()) Rows {
+                    customPresets.forEach { cp ->
+                        toggle(R.drawable.ic_terminal, cp.name, cp.script.lines().firstOrNull()?.take(60), customPreset?.id == cp.id) { on ->
+                            preset?.forward?.let { forwards = forwards - it }; preset = null
+                            customPreset?.forwards?.forEach { forwards = forwards - it }
+                            customPreset = if (on) cp else null
+                            if (on) cp.forwards.forEach { f -> if (forwards.none { it.host == f.host }) forwards = forwards + f }
+                        }
+                    }
+                }
+                Note(customPreset?.let { str(R.string.custom_preset_selected, it.name) } ?: str(preset?.text() ?: R.string.preset_text))
             } }
             Hardware(memory, allCores, { memory = it }) { allCores = it }
             Section(str(R.string.new_disk)) { Choice(listOf(8, 16, 32, 64).map { it to str(R.string.gigabytes, it) } + if (source == Source.ALPINE) emptyList() else listOf(0 to str(R.string.none)), disk) { disk = it }; Note(str(R.string.disk_text)) }
@@ -178,7 +191,7 @@ private fun Context.pick(uri: Uri): Pick = contentResolver.query(uri, null, null
     val phase by remember { Machines.session(id) }.phase.collectAsState()
     MachineTheme(Palette.of(m.palette)) {
         Form(str(R.string.edit_machine), onClose, bottom = {
-            Button(onClick = { Machines.update(m.copy(name = m.name.trim().ifEmpty { original.name }, installed = Machines.store.get(id)?.installed ?: m.installed, preset = Machines.store.get(id)?.preset)); onClose() }, enabled = m != original, shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight), modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight)) { Text(str(R.string.save), style = MaterialTheme.typography.titleMediumEmphasized) }
+            Button(onClick = { Machines.update(m.copy(name = m.name.trim().ifEmpty { original.name }, installed = Machines.store.get(id)?.installed ?: m.installed, preset = Machines.store.get(id)?.preset, customPresetId = Machines.store.get(id)?.customPresetId)); onClose() }, enabled = m != original, shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight), modifier = Modifier.fillMaxWidth().heightIn(ButtonDefaults.MediumContainerHeight)) { Text(str(R.string.save), style = MaterialTheme.typography.titleMediumEmphasized) }
         }) {
             Identity(m.name, original.name, Palette.of(m.palette), phase, { m = m.copy(name = it) }) { m = m.copy(palette = it.name) }
             if (phase.active) Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.large) { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_info); Text(str(R.string.edit_running)) } }

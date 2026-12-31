@@ -312,6 +312,10 @@ private sealed interface Link { data object Opening : Link; data class Open(val 
             action(R.drawable.ic_edit, s[2], onClick = onEdit)
         }
         if (graceful && usage != null) {
+            val customPresets by CustomPresets.presets.collectAsState()
+            if (customPresets.isNotEmpty()) Section(str(R.string.run_preset)) {
+                Rows { customPresets.forEach { p -> action(R.drawable.ic_terminal, p.name, p.script.lines().firstOrNull()?.take(60)) { onClose(); session.runCustomPreset(p) } } }
+            }
             val scope = rememberCoroutineScope()
             var getDialog by remember { mutableStateOf(false) }; var guestPath by remember { mutableStateOf("~/Inbox/") }; var pendingPath by remember { mutableStateOf("") }
             val sendPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

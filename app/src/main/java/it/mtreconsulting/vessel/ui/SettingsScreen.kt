@@ -25,7 +25,10 @@ import androidx.compose.ui.unit.dp
 import it.mtreconsulting.vessel.R
 import it.mtreconsulting.vessel.Settings
 import it.mtreconsulting.vessel.Updates
+import it.mtreconsulting.vessel.vm.CustomPreset
+import it.mtreconsulting.vessel.vm.CustomPresets
 import it.mtreconsulting.vessel.vm.SshKey
+import org.json.JSONObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Year
@@ -58,6 +61,7 @@ const val SITE = "https://mtre-consulting.it"
         Rows { toggle(R.drawable.ic_coffee, t[0], t[1], prefs.keepAwake) { Settings.update { copy(keepAwake = it) } }; action(R.drawable.ic_battery_full, t[2], state) { if (!battery) context.askBattery() }; action(R.drawable.ic_bolt, t[3], t[4]) { context.addTile() } }
     }
     SshKeySection()
+    CustomPresetsSection()
     Section(str(R.string.terminal_text_size)) { TextSizeChoice() }
     Section(str(R.string.desktop_size)) {
         DesktopSizeChoice(); val a = str(R.string.trackpad); val b = str(R.string.trackpad_text)
@@ -117,6 +121,57 @@ const val SITE = "https://mtre-consulting.it"
             dismissButton = { TextButton(onClick = { context.copy(priv); privateKey = null }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.copy)) } },
         )
     }
+}
+
+@Composable private fun CustomPresetsSection() {
+    val context = LocalContext.current; val presets by CustomPresets.presets.collectAsState()
+    var editing by remember { mutableStateOf<CustomPreset?>(null) }; var creating by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }; var script by remember { mutableStateOf("") }
+    var exporting by remember { mutableStateOf<CustomPreset?>(null) }
+    val importPreset = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { runCatching { context.contentResolver.openInputStream(it)?.bufferedReader()?.readText() }.getOrNull()?.let { text ->
+            runCatching { CustomPresets.save(CustomPreset.fromJson(JSONObject(text))) }
+        } }
+    }
+    val exportPreset = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { u -> exporting?.let { p -> runCatching { context.contentResolver.openOutputStream(u)?.use { it.write(p.toJson().toString(2).toByteArray()) } } } }
+        exporting = null
+    }
+    Section(str(R.string.custom_presets)) {
+        val addTitle = str(R.string.custom_preset_add); val importTitle = str(R.string.custom_preset_import)
+        val exportLabel = str(R.string.export); val deleteLabel = str(R.string.delete)
+        Rows {
+            presets.forEach { p ->
+                action(R.drawable.ic_terminal, p.name, p.script.lines().firstOrNull()?.take(60), {
+                    Row {
+                        IconBtn(R.drawable.ic_share, exportLabel) { exporting = p; exportPreset.launch("${p.name.replace(Regex("[^\\p{L}\\p{N}_-]"), "_")}.json") }
+                        IconBtn(R.drawable.ic_delete, deleteLabel) { CustomPresets.delete(p.id) }
+                    }
+                }) { editing = p; name = p.name; script = p.script }
+            }
+            action(R.drawable.ic_add, addTitle) { editing = null; name = ""; script = "vessel-install "; creating = true }
+            action(R.drawable.ic_upload_file, importTitle) { importPreset.launch(arrayOf("application/json", "*/*")) }
+        }
+        Note(str(R.string.custom_presets_text))
+    }
+    if (creating || editing != null) AlertDialog(
+        onDismissRequest = { creating = false; editing = null }, icon = { Glyph(R.drawable.ic_terminal) },
+        title = { Text(str(if (editing != null) R.string.custom_preset_edit else R.string.custom_preset_add)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text(str(R.string.name)) }, singleLine = true, shape = MaterialTheme.shapes.large)
+                OutlinedTextField(script, { script = it }, Modifier.fillMaxWidth(), label = { Text(str(R.string.custom_preset_script)) }, minLines = 4, maxLines = 8, shape = MaterialTheme.shapes.large)
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val base = editing
+                CustomPresets.save(if (base != null) base.copy(name = name.trim(), script = script) else CustomPreset(name = name.trim(), script = script))
+                creating = false; editing = null
+            }, enabled = name.isNotBlank() && script.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text(str(R.string.save)) }
+        },
+        dismissButton = { TextButton(onClick = { creating = false; editing = null }, shapes = ButtonDefaults.shapes()) { Text(str(R.string.cancel)) } },
+    )
 }
 
 private val TOPICS = listOf(
